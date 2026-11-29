@@ -1,4 +1,5 @@
 import {
+  ComputeBudgetProgram,
   Connection,
   PublicKey,
   SystemProgram,
@@ -369,6 +370,7 @@ export async function buildGuardedSwapTx(
   const userStockAta = getAssociatedTokenAddressSync(stockMintPk, params.userPubkey);
 
   const tx = new Transaction();
+  tx.add(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 2_000 }));
   const [existingPolicy, usdcBalResp, stockBalResp] = await Promise.all([
     connection.getAccountInfo(policyPda, 'confirmed'),
     params.side === 'buy'
@@ -446,7 +448,7 @@ export async function buildGuardedSwapTx(
     })
   );
 
-  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
+  const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('finalized');
   tx.feePayer = params.userPubkey;
   tx.recentBlockhash = blockhash;
   tx.lastValidBlockHeight = lastValidBlockHeight;
@@ -500,6 +502,40 @@ export function getBrowserWalletProvider(walletType?: string | null): any {
   return win.phantom?.solana || win.solana || win.solflare || win.backpack?.solana || win.backpack;
 }
 
+async function pollSignatureConfirmation(
+  connection: Connection,
+  signature: string,
+  rawTxBytes?: Buffer | Uint8Array
+): Promise<void> {
+  const maxAttempts = 45;
+  for (let i = 0; i < maxAttempts; i++) {
+    const statusResp = await connection
+      .getSignatureStatuses([signature], { searchTransactionHistory: true })
+      .catch(() => null);
+    const status = statusResp?.value?.[0];
+    if (status) {
+      if (status.err) {
+        throw new Error(parseMitigatorProgramError(JSON.stringify(status.err)));
+      }
+      if (
+        status.confirmationStatus === 'confirmed' ||
+        status.confirmationStatus === 'finalized'
+      ) {
+        return;
+      }
+    }
+    if (rawTxBytes && i > 0 && i % 4 === 0) {
+      await connection
+        .sendRawTransaction(rawTxBytes, { skipPreflight: true, maxRetries: 2 })
+        .catch(() => {});
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error(
+    `Transaction ${signature} confirmation timed out on Devnet. Check Explorer to verify if it landed.`
+  );
+}
+
 export async function signAndSendMitigatorTransaction(
   connection: Connection,
   tx: Transaction,
@@ -516,13 +552,23 @@ export async function signAndSendMitigatorTransaction(
     throw new Error(sim.error || 'Pre-flight simulation rejected by MITIGATOR on-chain guardrails.');
   }
 
+  // Refresh finalized blockhash right before wallet prompt so user approval time does not expire the tx
+  const fresh = await connection.getLatestBlockhash('finalized').catch(() => null);
+  if (fresh) {
+    tx.recentBlockhash = fresh.blockhash;
+    tx.lastValidBlockHeight = fresh.lastValidBlockHeight;
+  }
+
   let signature = '';
+  let rawTxBytes: Buffer | Uint8Array | undefined;
   try {
     if (typeof provider.signTransaction === 'function') {
       const signedTx = await provider.signTransaction(tx);
-      signature = await connection.sendRawTransaction(signedTx.serialize(), {
-        skipPreflight: false,
-        preflightCommitment: 'confirmed',
+      const bytes = signedTx.serialize();
+      rawTxBytes = bytes;
+      signature = await connection.sendRawTransaction(bytes, {
+        skipPreflight: true,
+        maxRetries: 5,
       });
     } else if (typeof provider.signAndSendTransaction === 'function') {
       const res = await provider.signAndSendTransaction(tx);
@@ -531,14 +577,7 @@ export async function signAndSendMitigatorTransaction(
       throw new Error('Connected wallet provider does not support transaction signing.');
     }
 
-    await connection.confirmTransaction(
-      {
-        signature,
-        blockhash: tx.recentBlockhash!,
-        lastValidBlockHeight: tx.lastValidBlockHeight || (await connection.getBlockHeight()) + 150,
-      },
-      'confirmed'
-    );
+    await pollSignatureConfirmation(connection, signature, rawTxBytes);
     return signature;
   } catch (err: any) {
     throw new Error(parseMitigatorProgramError(err));
