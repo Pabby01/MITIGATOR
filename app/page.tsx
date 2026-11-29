@@ -137,7 +137,9 @@ export default function LandingPage() {
         {/* 3D WebGL Canvas Layer */}
         <div className="absolute inset-0 z-0 pointer-events-auto">
           <LazyLoader
-            delayMs={120}
+            delayMs={80}
+            className="w-full h-full"
+            renderImmediately={true}
             fallback={
               <div className="w-full h-full bg-gradient-to-br from-emerald-950/20 via-background to-teal-950/20 opacity-80" />
             }
@@ -582,8 +584,8 @@ export default function LandingPage() {
                 <h3 className="text-xl font-bold">Buy NVDAx (NVIDIA Tokenized Equity)</h3>
               </div>
               <div className="sm:text-right">
-                <span className="text-xs text-muted-foreground font-mono">REFERENCE PRICE</span>
-                <p className="text-xl font-bold font-mono">$184.22 USD</p>
+                <span className="text-xs text-muted-foreground font-mono">DEVNET VAULT MARK</span>
+                <p className="text-xl font-bold font-mono">${(assets[0]?.quote.price ?? 150.49).toFixed(2)} USD</p>
               </div>
             </div>
 

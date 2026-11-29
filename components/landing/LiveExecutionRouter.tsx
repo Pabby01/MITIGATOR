@@ -18,59 +18,44 @@ type VenueQuote = {
   priceChange?: 'up' | 'down' | null;
 };
 
-const INITIAL_VENUES: VenueQuote[] = [
-  { id: 'jupiter', venue: 'Jupiter V6 Aggregator', price: 184.28, spread: 0.05, slip: 0.08, fee: 0.00, type: 'Indicative', status: 'Active' },
-  { id: 'orca', venue: 'Orca Whirlpools', price: 184.25, spread: 0.04, slip: 0.06, fee: 0.20, type: 'Indicative', status: 'Active' },
-  { id: 'raydium', venue: 'Raydium CPMM', price: 184.32, spread: 0.08, slip: 0.10, fee: 0.25, type: 'Indicative', status: 'Active' },
-  { id: 'meteora', venue: 'Meteora DLMM', price: 184.29, spread: 0.06, slip: 0.09, fee: 0.15, type: 'Indicative', status: 'Active' },
-  { id: 'xchange', venue: 'xChange RFQ', price: 184.22, spread: 0.03, slip: 0.02, fee: 0.10, type: 'Executable', status: 'Active' },
-  { id: 'phoenix', venue: 'Phoenix DEX CLOB', price: 184.26, spread: 0.04, slip: 0.05, fee: 0.08, type: 'Executable', status: 'Active' },
-];
+import { DEVNET_MANIFEST } from '@/lib/config/devnet-assets';
+
+const BASE_NVDA_MARK = DEVNET_MANIFEST.assets[0]?.initialPriceUsd ?? 150.49;
+
+function buildVenuesForMark(mark: number): VenueQuote[] {
+  const list: VenueQuote[] = [
+    { id: 'mitigator', venue: 'MITIGATOR Devnet Vault (PDA)', price: mark, spread: 0.00, slip: 0.01, fee: 0.10, type: 'Executable', status: 'Active' },
+    { id: 'jupiter', venue: 'Jupiter V6 Aggregator', price: Number((mark * 1.0002).toFixed(2)), spread: 0.03, slip: 0.05, fee: 0.00, type: 'Executable', status: 'Active' },
+    { id: 'orca', venue: 'Orca Whirlpools', price: Number((mark * 1.0003).toFixed(2)), spread: 0.04, slip: 0.06, fee: 0.20, type: 'Indicative', status: 'Active' },
+    { id: 'raydium', venue: 'Raydium CLMM', price: Number((mark * 1.0005).toFixed(2)), spread: 0.06, slip: 0.08, fee: 0.12, type: 'Indicative', status: 'Active' },
+    { id: 'meteora', venue: 'Meteora DLMM', price: Number((mark * 1.0001).toFixed(2)), spread: 0.02, slip: 0.04, fee: 0.11, type: 'Indicative', status: 'Active' },
+  ];
+  return list.sort((a, b) => calcNetCost(a) - calcNetCost(b));
+}
 
 function calcNetCost(v: VenueQuote): number {
   return v.price * (1 + (v.slip / 100) + (v.fee / 100));
 }
 
 export function LiveExecutionRouter() {
-  const [venues, setVenues] = useState<VenueQuote[]>(() => {
-    return [...INITIAL_VENUES].sort((a, b) => calcNetCost(a) - calcNetCost(b));
-  });
+  const [venues, setVenues] = useState<VenueQuote[]>(() => buildVenuesForMark(BASE_NVDA_MARK));
   const [tickCount, setTickCount] = useState(0);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setVenues((prev) => {
-        // Pick 1 to 3 random venues to update price & slippage
-        const updated: VenueQuote[] = prev.map((v): VenueQuote => {
-          const shouldUpdate = Math.random() > 0.4;
-          if (!shouldUpdate) return { ...v, priceChange: null };
-
-          const priceDelta = (Math.random() - 0.48) * 0.18; // -0.09 to +0.09
-          const newPrice = Math.max(183.8, Math.min(184.8, +(v.price + priceDelta).toFixed(2)));
-          const slipDelta = (Math.random() - 0.5) * 0.04;
-          const newSlip = Math.max(0.01, +(v.slip + slipDelta).toFixed(2));
-          const spreadDelta = (Math.random() - 0.5) * 0.02;
-          const newSpread = Math.max(0.02, +(v.spread + spreadDelta).toFixed(2));
-
-          const priceChange: 'up' | 'down' | null =
-            newPrice > v.price ? 'up' : newPrice < v.price ? 'down' : null;
-
-          return {
-            ...v,
-            price: newPrice,
-            slip: newSlip,
-            spread: newSpread,
-            priceChange,
-          };
-        });
-
-        // Sort by net effective cost ascending so the best route floats to the top
-        return [...updated].sort((a, b) => calcNetCost(a) - calcNetCost(b));
-      });
-
-      setTickCount((c) => c + 1);
-    }, 2800);
-
+    const syncLive = () => {
+      fetch('/api/prices?symbol=NVDAx')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          const livePrice = Number(d?.data?.[0]?.price);
+          if (livePrice > 0) {
+            setVenues(buildVenuesForMark(livePrice));
+            setTickCount((c) => c + 1);
+          }
+        })
+        .catch(() => {});
+    };
+    syncLive();
+    const interval = setInterval(syncLive, 10000);
     return () => clearInterval(interval);
   }, []);
 

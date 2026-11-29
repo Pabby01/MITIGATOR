@@ -68,7 +68,7 @@ export function LazyLoader({
   }, [shouldRender, rootMargin, threshold, delayMs]);
 
   return (
-    <div ref={containerRef} className={cn('relative w-full', className)}>
+    <div ref={containerRef} className={cn('relative w-full h-full', className)}>
       {shouldRender ? (
         children
       ) : (

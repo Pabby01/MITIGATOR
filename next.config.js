@@ -1,10 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   compress: true,
-  experimental: {
-    esmExternals: 'loose',
-    serverComponentsExternalPackages: ['@solana/web3.js', '@solana/spl-token', 'rpc-websockets'],
-  },
+  serverExternalPackages: ['@solana/web3.js', '@solana/spl-token', 'rpc-websockets'],
   poweredByHeader: false,
   images: {
     formats: ['image/avif', 'image/webp'],
