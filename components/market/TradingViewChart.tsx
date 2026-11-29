@@ -53,15 +53,13 @@ export function TradingViewChart({
   const tvSymbol = config.tv;
 
   useEffect(() => {
-    if (activeFeed !== 'tradingview') return;
-
     const container = containerRef.current;
     if (!container) return;
 
     setChartLoading(true);
 
-    // Clear previous widget
-    container.innerHTML = '';
+    // Clear previous widget inside an empty React leaf container
+    container.replaceChildren();
 
     // Create TradingView widget script element
     const script = document.createElement('script');
@@ -112,11 +110,9 @@ export function TradingViewChart({
 
     return () => {
       clearTimeout(timer);
-      if (container) {
-        container.innerHTML = '';
-      }
+      container.replaceChildren();
     };
-  }, [tvSymbol, activeFeed]);
+  }, [tvSymbol]);
 
   return (
     <div
@@ -195,26 +191,24 @@ export function TradingViewChart({
 
       {/* Chart Body */}
       <div className="flex-1 w-full relative bg-[#090d14] min-h-[300px]">
-        {activeFeed === 'tradingview' ? (
-          <>
-            {chartLoading && (
-              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#090d14]/90 backdrop-blur-xs text-xs text-muted-foreground gap-2 pointer-events-none">
-                <div className="h-6 w-6 rounded-full border-2 border-primary/40 border-t-primary animate-spin" />
-                <span className="font-mono text-[11px]">Connecting to live market chart...</span>
-              </div>
-            )}
-            <div
-              ref={containerRef}
-              className="tradingview-widget-container h-full w-full"
-              style={{ minHeight: '300px' }}
-            >
-              <div className="tradingview-widget-container__widget h-full w-full" />
+        <div className={cn('h-full w-full relative', activeFeed !== 'tradingview' && 'hidden')}>
+          {chartLoading && (
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-[#090d14]/90 backdrop-blur-xs text-xs text-muted-foreground gap-2 pointer-events-none">
+              <div className="h-6 w-6 rounded-full border-2 border-primary/40 border-t-primary animate-spin" />
+              <span className="font-mono text-[11px]">Connecting to live market chart...</span>
             </div>
-          </>
-        ) : (
+          )}
+          {/* Empty React leaf so third-party TradingView DOM mutations never conflict with React reconciliation */}
+          <div
+            ref={containerRef}
+            className="tradingview-widget-container h-full w-full"
+            style={{ minHeight: '300px' }}
+          />
+        </div>
+        {activeFeed === 'dexscreener' && (
           <div className="h-full w-full flex flex-col">
             <iframe
-              src={`https://dexscreener.com/solana/58o15u4n7CQ3Crxyh19p84L28wN157K9Xn21XoXmQW9v?embed=1&theme=dark&trades=0&info=0`}
+              src="https://dexscreener.com/solana/58o15u4n7CQ3Crxyh19p84L28wN157K9Xn21XoXmQW9v?embed=1&theme=dark&trades=0&info=0"
               title="Solana DEX Pair Stream"
               className="w-full flex-1 border-0"
               style={{ minHeight: '400px' }}
