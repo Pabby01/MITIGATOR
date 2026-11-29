@@ -162,7 +162,7 @@ export default function PublicRiskEnginePage() {
           <div className="text-center space-y-2.5 sm:space-y-3">
             <h2 className="text-xl sm:text-2xl md:text-3xl font-black tracking-tight">Score Bands &amp; Automated Guardrails</h2>
             <p className="text-xs md:text-sm text-muted-foreground max-w-xl mx-auto">
-              How MITIGATOR automatically adjusts trade execution rules according to the asset's risk score.
+              How MITIGATOR automatically adjusts trade execution rules according to the asset&apos;s risk score.
             </p>
           </div>
 
@@ -196,13 +196,13 @@ export default function PublicRiskEnginePage() {
         <GlassPanel className="p-5 sm:p-8 space-y-4 border-primary/30 bg-gradient-to-r from-primary/5 via-card/50 to-primary/5">
           <div className="flex items-center gap-2 text-primary text-xs font-semibold uppercase tracking-wider">
             <ShieldCheck className="h-4 w-4" />
-            <span>Stocklana Hackathon 2026 Defense</span>
+            <span>Dev3pack Hackathon 2026 Defense</span>
           </div>
           <h3 className="text-lg sm:text-xl md:text-2xl font-black text-foreground">
             Why Tokenized Equities on Solana Demand MITIGATOR
           </h3>
           <p className="text-xs md:text-sm text-muted-foreground leading-relaxed">
-            As Real-World Assets (RWAs) migrate to Solana, the primary hazard for retail and institutional traders is the structural friction between traditional Wall Street hours (closed weekends, T+1 settlement) and Solana's continuous 24/7/365 atomic market. Without active divergence detection and oracle staleness caps, traders fall prey to predatory arbitrage skews and off-hours liquidity traps. MITIGATOR solves this foundational vulnerability.
+            As Real-World Assets (RWAs) migrate to Solana, the primary hazard for retail and institutional traders is the structural friction between traditional Wall Street hours (closed weekends, T+1 settlement) and Solana&apos;s continuous 24/7/365 atomic market. Without active divergence detection and oracle staleness caps, traders fall prey to predatory arbitrage skews and off-hours liquidity traps. MITIGATOR solves this foundational vulnerability.
           </p>
         </GlassPanel>
       </section>

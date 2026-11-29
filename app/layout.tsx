@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'),
   title: 'MITIGATOR — Know the risk. Before you trade.',
   description:
-    'Solana-native tokenized-stock intelligence, risk analysis, portfolio and execution platform for Stocklana 2026.',
+    'Solana-native tokenized-stock intelligence, on-chain risk guardrails, and guarded SPL execution platform for Dev3pack Global Hackathon 2026.',
   icons: {
     icon: '/brand/miti.jpeg',
     apple: '/brand/miti.jpeg',

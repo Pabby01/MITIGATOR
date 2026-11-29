@@ -282,12 +282,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="font-semibold">{network === 'devnet' ? 'Devnet' : 'Mainnet'}</span>
               </button>
             </div>
-            {/* Stocklana Judge Guide Button */}
+            {/* Dev3pack Judge Guide Button */}
             <button
               type="button"
               onClick={() => setJudgeGuideOpen(true)}
               className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-500/20 via-primary/20 to-purple-500/20 hover:from-amber-500/30 hover:to-purple-500/30 border border-amber-500/40 text-amber-300 font-semibold text-xs transition-all active:scale-95 shadow-sm shadow-amber-500/10 cursor-pointer"
-              title="Stocklana 2026 Judge Guide & Evaluation Checklist"
+              title="Dev3pack 2026 Judge Guide & Evaluation Checklist"
             >
               <Award className="h-3.5 w-3.5 text-amber-400" />
               <span className="hidden sm:inline">Judge Guide</span>
@@ -338,7 +338,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
       </AnimatePresence>
 
-      {/* Stocklana 2026 Hackathon Judge Guide Modal */}
+      {/* Dev3pack 2026 Hackathon Judge Guide Modal */}
       <JudgeGuideModal isOpen={judgeGuideOpen} onClose={() => setJudgeGuideOpen(false)} />
     </div>
   );

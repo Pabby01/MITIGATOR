@@ -92,7 +92,7 @@ export function JudgeGuideModal({ isOpen, onClose }: JudgeGuideModalProps) {
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="text-lg font-bold text-foreground">Stocklana 2026 Judge Guide</h2>
+                    <h2 className="text-lg font-bold text-foreground">Dev3pack 2026 Judge Guide</h2>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 border border-amber-500/40 text-amber-400">
                       Evaluation Checklist
                     </span>
@@ -229,7 +229,7 @@ export function JudgeGuideModal({ isOpen, onClose }: JudgeGuideModalProps) {
             {/* Footer */}
             <div className="p-4 sm:p-5 border-t border-border/80 bg-card/90 flex items-center justify-between flex-shrink-0">
               <span className="text-xs font-mono text-muted-foreground">
-                Stocklana 2026 Submission · Built for Solana
+                Dev3pack Global Hackathon 2026 · Built for Solana
               </span>
               <button
                 type="button"

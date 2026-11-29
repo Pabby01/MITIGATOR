@@ -1,6 +1,5 @@
 /**
  * Backpack Exchange Securities & Primary Mint/Redeem Service
- * Official integration for Stocklana Hackathon 2026
  * Grounded in docs.backpack.exchange REST API specification
  */
 

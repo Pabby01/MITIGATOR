@@ -323,7 +323,7 @@ export default function VenuesDirectoryPage() {
             <Building2 className="h-10 w-10 text-muted-foreground mx-auto mb-3 opacity-40" />
             <h3 className="text-base font-semibold text-foreground">No matching venues found</h3>
             <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-              Try adjusting your search query, selecting "All Regions", or unchecking the Devnet filter.
+              Try adjusting your search query, selecting &quot;All Regions&quot;, or unchecking the Devnet filter.
             </p>
             <button
               onClick={() => {
@@ -695,7 +695,7 @@ export default function VenuesDirectoryPage() {
                                   </div>
 
                                   <p className="text-[11px] text-muted-foreground italic leading-relaxed">
-                                    "{rev.reviewText}"
+                                    &ldquo;{rev.reviewText}&rdquo;
                                   </p>
 
                                   <div className="flex items-center justify-between text-[9px] text-muted-foreground/80 pt-1 border-t border-border/40">

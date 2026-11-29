@@ -35,7 +35,7 @@ export interface CanonicalAssetProfile {
 const TOKENS_API_URL = process.env.TOKENS_XYZ_API_URL || 'https://api.tokens.xyz/v1';
 const TOKENS_API_KEY = process.env.TOKENS_XYZ_API_KEY || '';
 
-// Known fallback variant database for Stocklana demo assets
+// Canonical asset variant metadata for Devnet & Mainnet resolution
 const FALLBACK_VARIANTS: Record<string, CanonicalAssetProfile> = {
   NVDAx: {
     assetId: 'nvidia',

@@ -13,7 +13,7 @@ export function PublicFooter() {
               <BrandLogo size={28} glow />
               <span className="text-base font-bold tracking-tight text-foreground">MITIGATOR</span>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary/10 border border-primary/25 text-primary">
-                Stocklana 2026
+                Dev3pack 2026
               </span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed max-w-sm">
@@ -139,7 +139,7 @@ export function PublicFooter() {
         {/* Bottom Disclaimer & Copyright */}
         <div className="pt-6 border-t border-border/40 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
           <p className="text-center md:text-left">
-            © 2026 MITIGATOR. Built for Stocklana Hackathon. Non-custodial protocol. Not financial advice.
+            © 2026 MITIGATOR. Built for Dev3pack Global Hackathon. Non-custodial Solana protocol. Not financial advice.
           </p>
           <div className="flex flex-wrap items-center justify-center md:justify-end gap-4 sm:gap-6">
             <Link href="/markets" className="hover:text-foreground transition-colors">

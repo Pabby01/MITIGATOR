@@ -1,7 +1,7 @@
 -- ====================================================================
 -- MITIGATOR Solana Tokenized Equity Risk & Intelligence Engine
 -- PostgreSQL / Supabase Production Database Schema
--- Stocklana Hackathon 2026
+-- Dev3pack Global Hackathon 2026
 -- ====================================================================
 
 -- 1. USER PROFILES

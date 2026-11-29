@@ -163,7 +163,7 @@ export default function LandingPage() {
               className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-black/60 px-3.5 py-1.5 backdrop-blur-md shadow-lg"
             >
               <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-xs font-mono font-medium text-emerald-300">STOCKLANA 2026 • SOLANA TOKENIZED STOCKS</span>
+              <span className="text-xs font-mono font-medium text-emerald-300">DEV3PACK 2026 • SOLANA ON-CHAIN RISK GUARDRAILS</span>
             </motion.div>
 
             {/* Editorial Headline */}

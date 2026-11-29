@@ -1,0 +1,18 @@
+[package]
+name = "mitigator_protocol"
+version = "0.1.0"
+description = "MITIGATOR on-chain risk policy & guarded tokenized-equity settlement protocol on Solana"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "mitigator_protocol"
+
+[dependencies]
+pinocchio = "0.12.0"
+pinocchio-system = "0.7.1"
+pinocchio-token = "0.8.0"
+pinocchio-log = "0.5.1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
