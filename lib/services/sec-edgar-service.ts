@@ -1,94 +1,82 @@
-/**
- * MITIGATOR — SEC EDGAR Authoritative Filings Service (Tier 1 Primary Data)
- * Connects to the public SEC EDGAR API for official 10-K, 10-Q, and 8-K corporate filings.
- */
+import { DEVNET_MANIFEST, getDevnetAssetBySymbol } from '@/lib/config/devnet-assets';
 
 export type SECFiling = {
-  form: string;
-  filingDate: string;
   accessionNumber: string;
+  filingDate: string;
+  reportDate: string;
+  form: string;
   primaryDocument: string;
+  primaryDocDescription: string;
   description: string;
   url: string;
-  tier: 'PRIMARY';
+  companyName: string;
+  cik: string;
 };
 
-const CIK_MAP: Record<string, string> = {
-  NVDAx: '0001045810',
-  AAPLx: '0000320193',
-  TSLAx: '0001318605',
-  AMZNx: '0001018724',
-  GOOGLx: '0001652044',
-  MSFTx: '0000789019',
-};
+// Verified SEC EDGAR CIKs (strictly matching DEVNET_MANIFEST equities)
+const SEC_CIK_MAP: Record<string, string> = Object.fromEntries(
+  DEVNET_MANIFEST.assets.map((a) => [a.displaySymbol, a.cik])
+);
+
+const SEC_USER_AGENT =
+  process.env.SEC_EDGAR_USER_AGENT || 'MITIGATOR-App/1.0 (contact@mitigator.trade)';
 
 export async function getLiveSECFilings(symbol: string): Promise<SECFiling[]> {
-  const cik = CIK_MAP[symbol] || CIK_MAP['NVDAx'];
-
-  // In browser, route through local Next.js /api/filings to avoid SEC.gov CORS restrictions
-  if (typeof window !== 'undefined') {
-    try {
-      const res = await fetch(`/api/filings?symbol=${encodeURIComponent(symbol)}`);
-      if (res.ok) {
-        const json = await res.json();
-        if (json?.filings && Array.isArray(json.filings)) {
-          return json.filings;
-        }
-      }
-    } catch {
-      // Fallback
-    }
+  const devnetAsset = getDevnetAssetBySymbol(symbol);
+  const formattedSym =
+    devnetAsset?.displaySymbol || (symbol.endsWith('x') ? symbol : `${symbol}x`);
+  const cik = SEC_CIK_MAP[formattedSym];
+  if (!cik) {
     return [];
   }
 
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3500);
-
     const res = await fetch(`https://data.sec.gov/submissions/CIK${cik}.json`, {
       headers: {
-        'User-Agent':
-          process.env.SEC_EDGAR_USER_AGENT ||
-          'MITIGATOR-App/1.0 (contact@mitigator.trade)',
+        'User-Agent': SEC_USER_AGENT,
         Accept: 'application/json',
       },
-      signal: controller.signal,
-      next: { revalidate: 3600 }, // Cache for 1 hour
+      next: { revalidate: 3600 },
     });
-    clearTimeout(timeout);
 
-    if (res.ok) {
-      const data = await res.json();
-      const recent = data.filings?.recent;
-
-      if (recent && recent.form && recent.form.length > 0) {
-        const filings: SECFiling[] = [];
-        const count = Math.min(recent.form.length, 5);
-
-        for (let i = 0; i < count; i++) {
-          const form = recent.form[i];
-          const filingDate = recent.filingDate[i];
-          const accNum = recent.accessionNumber[i];
-          const accNumClean = accNum.replace(/-/g, '');
-          const doc = recent.primaryDocument[i];
-
-          filings.push({
-            form,
-            filingDate,
-            accessionNumber: accNum,
-            primaryDocument: doc,
-            description: recent.primaryDocDescription[i] || `${form} Regulatory Filing`,
-            url: `https://www.sec.gov/Archives/edgar/data/${parseInt(cik, 10)}/${accNumClean}/${doc}`,
-            tier: 'PRIMARY',
-          });
-        }
-
-        return filings;
-      }
+    if (!res.ok) {
+      return [];
     }
-  } catch (err) {
-    console.warn('[SEC-EDGAR] Failed to fetch live filings for CIK:', cik, err);
-  }
 
-  return [];
+    const data = await res.json();
+    const recent = data.filings?.recent;
+    if (!recent || !recent.form) return [];
+
+    const companyName = data.name || formattedSym.replace('x', '');
+    const results: SECFiling[] = [];
+    const targetForms = new Set(['10-K', '10-Q', '8-K', '4', '144', 'DEF 14A']);
+
+    for (let i = 0; i < recent.form.length && results.length < 15; i++) {
+      const form = recent.form[i];
+      if (!targetForms.has(form)) continue;
+
+      const accession = recent.accessionNumber[i];
+      const accessionNoDashes = accession.replace(/-/g, '');
+      const doc = recent.primaryDocument[i];
+      const url = `https://www.sec.gov/Archives/edgar/data/${parseInt(cik, 10)}/${accessionNoDashes}/${doc}`;
+
+      results.push({
+        accessionNumber: accession,
+        filingDate: recent.filingDate[i] || '',
+        reportDate: recent.reportDate[i] || '',
+        form,
+        primaryDocument: doc || '',
+        primaryDocDescription: recent.primaryDocDescription[i] || form,
+        description: recent.primaryDocDescription[i] || `Form ${form} filing`,
+        url,
+        companyName,
+        cik,
+      });
+    }
+
+    return results;
+  } catch (err) {
+    console.warn(`[SEC EDGAR] Failed to load filings for ${symbol}:`, err);
+    return [];
+  }
 }

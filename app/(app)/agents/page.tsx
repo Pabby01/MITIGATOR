@@ -24,7 +24,7 @@ import {
 import { GlassPanel } from '@/components/shared/GlassPanel';
 import { PageTipSection } from '@/components/shared/PageTipSection';
 import { AIAgent, AgentRunResult } from '@/lib/services/agents-service';
-import { getAllAssets } from '@/lib/mock-data';
+import { getAllAssets } from '@/lib/services/market-universe';
 import { cn } from '@/lib/utils';
 
 export default function AgentsPage() {

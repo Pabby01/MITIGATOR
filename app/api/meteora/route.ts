@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMeteoraDlmmPair, getMeteoraDlmmQuote } from '@/lib/services/meteora-service';
-import { PYTH_FEED_IDS } from '@/lib/services/pyth-service';
+import { getLivePythPrice } from '@/lib/services/pyth-service';
 
 export async function GET(req: NextRequest) {
   try {
@@ -15,8 +15,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ pair });
     }
 
-    const refPrice = PYTH_FEED_IDS[symbol]?.fallbackPrice || 218.29;
-    const quote = await getMeteoraDlmmQuote(symbol, amount, slippageBps, refPrice);
+    const live = await getLivePythPrice(symbol);
+    const quote = await getMeteoraDlmmQuote(symbol, amount, slippageBps, live.price);
 
     return NextResponse.json({ quote });
   } catch (error: any) {

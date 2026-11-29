@@ -256,7 +256,7 @@ async function deployUpgradeableProgram(conn, payer, programKeypair, programByte
   );
   await sendAndConfirmTransaction(conn, createBufTx, [payer, bufferKeypair]);
 
-  // 2. Write program bytes in parallel batches (900 bytes per tx to stay within 1232 MTU)
+  // 2. Write program bytes with shared blockhash & batched signature confirmation (avoids Devnet 429s)
   const chunkSize = 900;
   const chunks = [];
   for (let offset = 0; offset < programBytes.length; offset += chunkSize) {
@@ -266,91 +266,119 @@ async function deployUpgradeableProgram(conn, payer, programKeypair, programByte
     });
   }
 
-  const batchSize = 8;
-  for (let i = 0; i < chunks.length; i += batchSize) {
-    const batch = chunks.slice(i, i + batchSize);
-    await Promise.all(
-      batch.map(async ({ offset, bytes }) => {
-        const writeData = Buffer.concat([
-          encodeU32LE(1),
-          encodeU32LE(offset),
-          encodeU64LE(bytes.length),
-          Buffer.from(bytes),
-        ]);
-        const writeTx = new Transaction().add(
-          new TransactionInstruction({
-            programId: BPF_LOADER_UPGRADEABLE_ID,
-            keys: [
-              { pubkey: bufferKeypair.publicKey, isSigner: false, isWritable: true },
-              { pubkey: payer.publicKey, isSigner: true, isWritable: false },
-            ],
-            data: writeData,
-          })
-        );
-        await sendAndConfirmTransaction(conn, writeTx, [payer], {
-          commitment: 'confirmed',
-          maxRetries: 5,
-        });
-      })
-    );
-    console.log(
-      `Uploaded ${Math.min((i + batchSize) * chunkSize, programBytes.length)} / ${programBytes.length} bytes...`
-    );
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const pending = [...chunks];
+          while(pending.length > 0) {
+          const batch = pending.splice(0, 4);
+          const { blockhash } = await conn.getLatestBlockhash('confirmed');
+          const sent = [];
+
+          for (const item of batch) {
+            const writeData = Buffer.concat([
+              encodeU32LE(1),
+              encodeU32LE(item.offset),
+              encodeU64LE(item.bytes.length),
+              Buffer.from(item.bytes),
+            ]);
+            const writeTx = new Transaction({ recentBlockhash: blockhash, feePayer: payer.publicKey }).add(
+              new TransactionInstruction({
+                programId: BPF_LOADER_UPGRADEABLE_ID,
+                keys: [
+                  { pubkey: bufferKeypair.publicKey, isSigner: false, isWritable: true },
+                  { pubkey: payer.publicKey, isSigner: true, isWritable: false },
+                ],
+                data: writeData,
+              })
+            );
+            writeTx.sign(payer);
+            try {
+              const sig = await conn.sendRawTransaction(writeTx.serialize(), { skipPreflight: true });
+              sent.push({ item, sig });
+            } catch (e) {
+              pending.unshift(item);
+              await sleep(1200);
+              continue;
+            }
+            await sleep(250);
+          }
+
+          if (sent.length > 0) {
+            let confirmedSet = new Set();
+            for (let poll = 0; poll < 12 && confirmedSet.size < sent.length; poll++) {
+              await sleep(1200);
+              const statuses = await conn.getSignatureStatuses(sent.map((s) => s.sig));
+              statuses.value.forEach((st, idx) => {
+                if (st && !st.err && (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized')) {
+                  confirmedSet.add(sent[idx].sig);
+                }
+              });
+  }
+  for (const s of sent) {
+    if (!confirmedSet.has(s.sig)) {
+      pending.push(s.item);
+    }
+  }
+}
+
+const doneCount = chunks.length - pending.length;
+console.log(
+    `Uploaded ${Math.min(doneCount * chunkSize, programBytes.length)} / ${programBytes.length} bytes (${doneCount}/${chunks.length} chunks)...`
+);
   }
 
-  // 3. Deploy or Upgrade
-  if (!existingProgram) {
-    const programLamports = await conn.getMinimumBalanceForRentExemption(36);
-    const maxDataLen = programBytes.length * 2;
-    const deployData = Buffer.concat([encodeU32LE(2), encodeU64LE(maxDataLen)]);
+// 3. Deploy or Upgrade
+if (!existingProgram) {
+  const programLamports = await conn.getMinimumBalanceForRentExemption(36);
+  const maxDataLen = programBytes.length * 2;
+  const deployData = Buffer.concat([encodeU32LE(2), encodeU64LE(maxDataLen)]);
 
-    const deployTx = new Transaction().add(
-      SystemProgram.createAccount({
-        fromPubkey: payer.publicKey,
-        newAccountPubkey: programId,
-        lamports: programLamports,
-        space: 36,
-        programId: BPF_LOADER_UPGRADEABLE_ID,
-      }),
-      new TransactionInstruction({
-        programId: BPF_LOADER_UPGRADEABLE_ID,
-        keys: [
-          { pubkey: payer.publicKey, isSigner: true, isWritable: true },
-          { pubkey: programDataAddress, isSigner: false, isWritable: true },
-          { pubkey: programId, isSigner: false, isWritable: true },
-          { pubkey: bufferKeypair.publicKey, isSigner: false, isWritable: true },
-          { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
-          { pubkey: SYSVAR_CLOCK_PUBKEY, isSigner: false, isWritable: false },
-          { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
-          { pubkey: payer.publicKey, isSigner: true, isWritable: false },
-        ],
-        data: deployData,
-      })
-    );
-    const sig = await sendAndConfirmTransaction(conn, deployTx, [payer, programKeypair]);
-    console.log(`Deployed mitigator_protocol ${programId.toBase58()} (tx: ${sig})`);
-    return sig;
-  } else {
-    const upgradeData = encodeU32LE(3);
-    const upgradeTx = new Transaction().add(
-      new TransactionInstruction({
-        programId: BPF_LOADER_UPGRADEABLE_ID,
-        keys: [
-          { pubkey: programDataAddress, isSigner: false, isWritable: true },
-          { pubkey: programId, isSigner: false, isWritable: true },
-          { pubkey: bufferKeypair.publicKey, isSigner: false, isWritable: true },
-          { pubkey: payer.publicKey, isSigner: false, isWritable: true },
-          { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
-          { pubkey: SYSVAR_CLOCK_PUBKEY, isSigner: false, isWritable: false },
-          { pubkey: payer.publicKey, isSigner: true, isWritable: false },
-        ],
-        data: upgradeData,
-      })
-    );
-    const sig = await sendAndConfirmTransaction(conn, upgradeTx, [payer]);
-    console.log(`Upgraded mitigator_protocol ${programId.toBase58()} (tx: ${sig})`);
-    return sig;
-  }
+  const deployTx = new Transaction().add(
+    SystemProgram.createAccount({
+      fromPubkey: payer.publicKey,
+      newAccountPubkey: programId,
+      lamports: programLamports,
+      space: 36,
+      programId: BPF_LOADER_UPGRADEABLE_ID,
+    }),
+    new TransactionInstruction({
+      programId: BPF_LOADER_UPGRADEABLE_ID,
+      keys: [
+        { pubkey: payer.publicKey, isSigner: true, isWritable: true },
+        { pubkey: programDataAddress, isSigner: false, isWritable: true },
+        { pubkey: programId, isSigner: false, isWritable: true },
+        { pubkey: bufferKeypair.publicKey, isSigner: false, isWritable: true },
+        { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
+        { pubkey: SYSVAR_CLOCK_PUBKEY, isSigner: false, isWritable: false },
+        { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+        { pubkey: payer.publicKey, isSigner: true, isWritable: false },
+      ],
+      data: deployData,
+    })
+  );
+  const sig = await sendAndConfirmTransaction(conn, deployTx, [payer, programKeypair]);
+  console.log(`Deployed mitigator_protocol ${programId.toBase58()} (tx: ${sig})`);
+  return sig;
+} else {
+  const upgradeData = encodeU32LE(3);
+  const upgradeTx = new Transaction().add(
+    new TransactionInstruction({
+      programId: BPF_LOADER_UPGRADEABLE_ID,
+      keys: [
+        { pubkey: programDataAddress, isSigner: false, isWritable: true },
+        { pubkey: programId, isSigner: false, isWritable: true },
+        { pubkey: bufferKeypair.publicKey, isSigner: false, isWritable: true },
+        { pubkey: payer.publicKey, isSigner: false, isWritable: true },
+        { pubkey: SYSVAR_RENT_PUBKEY, isSigner: false, isWritable: false },
+        { pubkey: SYSVAR_CLOCK_PUBKEY, isSigner: false, isWritable: false },
+        { pubkey: payer.publicKey, isSigner: true, isWritable: false },
+      ],
+      data: upgradeData,
+    })
+  );
+  const sig = await sendAndConfirmTransaction(conn, upgradeTx, [payer]);
+  console.log(`Upgraded mitigator_protocol ${programId.toBase58()} (tx: ${sig})`);
+  return sig;
+}
 }
 
 async function fetchLiveEquitiesPricesMap() {
@@ -372,7 +400,7 @@ async function fetchLiveEquitiesPricesMap() {
           if (p > 0) map[item.id] = Math.round(p * 1_000_000);
         }
       }
-    } catch {}
+    } catch { }
   }
 
   // Primary live equity oracle: Yahoo Finance market feed

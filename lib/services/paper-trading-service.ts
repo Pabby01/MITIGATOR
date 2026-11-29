@@ -177,15 +177,9 @@ export async function executePaperTrade(params: {
 }): Promise<PaperTradeRecord> {
   const { userAddress = 'guest', symbol, side, amountUsd, venue = 'Jupiter' } = params;
 
-  // 1. Fetch live Pyth Hermes oracle streaming price
-  const feed = PYTH_FEED_IDS[symbol] || PYTH_FEED_IDS['NVDAx'];
-  const pyth = await getLivePythPrice(symbol).catch(() => ({
-    price: feed.fallbackPrice,
-    conf: 0.02,
-    stalenessMs: 120,
-    isStale: false,
-  }));
-  const executionPrice = pyth.price > 0 ? pyth.price : feed.fallbackPrice;
+  // 1. Fetch live market oracle price (explicit error if feed unavailable)
+  const pyth = await getLivePythPrice(symbol);
+  const executionPrice = pyth.price;
 
   // 2. Fetch live Jupiter quote for simulated AMM slippage & fees
   const jup = await getLiveJupiterQuote(symbol, amountUsd).catch(() => null);

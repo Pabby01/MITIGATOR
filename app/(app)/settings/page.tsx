@@ -1,28 +1,40 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { ShieldCheck, Wallet, Bell, Eye, Zap, Globe, Sun, Moon, User } from 'lucide-react';
+import { ShieldCheck, Wallet, Bell, Eye, Zap, Globe, Sun, Moon, User, ExternalLink, Loader2 } from 'lucide-react';
+import { Connection, PublicKey } from '@solana/web3.js';
 import { GlassPanel } from '@/components/shared/GlassPanel';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { PageTipSection } from '@/components/shared/PageTipSection';
-import { useSolanaWallet } from '@/lib/services/solana-wallet';
+import { useSolanaWallet, SOLANA_CONFIG } from '@/lib/services/solana-wallet';
 import { getUserProfile, saveUserProfile, UserProfile } from '@/lib/services/user-profile';
 import { isSupabaseConfigured } from '@/lib/services/supabase';
+import {
+  buildUpsertRiskPolicyTx,
+  fetchUserRiskPolicy,
+  OnChainRiskPolicy,
+  signAndSendMitigatorTransaction,
+} from '@/lib/services/mitigator-protocol';
 import { cn } from '@/lib/utils';
 
 export default function SettingsPage() {
-  const { connected, address, shortAddress, balanceSol, network, setNetwork, disconnect, setIsModalOpen } = useSolanaWallet();
+  const { connected, address, shortAddress, balanceSol, walletType, network, setNetwork, disconnect, setIsModalOpen } = useSolanaWallet();
   const [reducedMotion, setReducedMotion] = useState(false);
   const [notifications, setNotifications] = useState(true);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [webglFallback, setWebglFallback] = useState(false);
 
-  // Profile states
+  // Profile & On-Chain UserRiskPolicy states
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [displayName, setDisplayName] = useState('Solana Trader');
   const [riskTolerance, setRiskTolerance] = useState<'conservative' | 'balanced' | 'aggressive'>('balanced');
   const [maxOrderSize, setMaxOrderSize] = useState(5000);
   const [maxSlippage, setMaxSlippage] = useState(0.5);
+  const [policyPaused, setPolicyPaused] = useState(false);
+  const [onChainPolicy, setOnChainPolicy] = useState<OnChainRiskPolicy | null>(null);
+  const [isSyncingPolicy, setIsSyncingPolicy] = useState(false);
+  const [policyTxSig, setPolicyTxSig] = useState<string | null>(null);
+  const [policyError, setPolicyError] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const isSupabaseActive = isSupabaseConfigured();
 
@@ -34,7 +46,64 @@ export default function SettingsPage() {
       setMaxOrderSize(p.maxOrderSizeUsd);
       setMaxSlippage(p.maxSlippagePct);
     });
-  }, [address]);
+    if (connected && address) {
+      const conn = new Connection(SOLANA_CONFIG.devnet.rpcUrl, 'confirmed');
+      fetchUserRiskPolicy(conn, new PublicKey(address))
+        .then((pol) => {
+          setOnChainPolicy(pol);
+          if (pol.exists) {
+            setMaxOrderSize(pol.maxOrderUsd);
+            setMaxSlippage(Number((pol.maxSlippageBps / 100).toFixed(2)));
+            setPolicyPaused(pol.paused);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [address, connected]);
+
+  const handleSyncOnChainPolicy = async () => {
+    if (!connected || !address) {
+      setIsModalOpen(true);
+      return;
+    }
+    setIsSyncingPolicy(true);
+    setPolicyError(null);
+    setPolicyTxSig(null);
+    try {
+      const conn = new Connection(`${window.location.origin}/api/rpc?network=devnet`, 'confirmed');
+      const userPk = new PublicKey(address);
+      const slippageBps = Math.max(1, Math.min(2000, Math.round(maxSlippage * 100)));
+      const tx = await buildUpsertRiskPolicyTx(conn, userPk, {
+        maxOrderUsd: maxOrderSize,
+        maxSlippageBps: slippageBps,
+        paused: policyPaused,
+      });
+      const sig = await signAndSendMitigatorTransaction(conn, tx, walletType);
+      setPolicyTxSig(sig);
+
+      await handleSaveProfile();
+      const updatedPol = await fetchUserRiskPolicy(conn, userPk).catch(() => null);
+      if (updatedPol) setOnChainPolicy(updatedPol);
+
+      fetch('/api/receipts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          walletAddress: address,
+          txSignature: sig,
+          network: 'devnet',
+          instructionName: 'upsert_risk_policy',
+          side: 'policy',
+          policyMaxOrderUsd: maxOrderSize,
+          policyMaxSlippageBps: slippageBps,
+        }),
+      }).catch(() => {});
+    } catch (err: any) {
+      setPolicyError(err?.message || 'Failed to sync on-chain UserRiskPolicy PDA');
+    } finally {
+      setIsSyncingPolicy(false);
+    }
+  };
 
   const handleSaveProfile = async () => {
     const updated: UserProfile = {
@@ -207,17 +276,61 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="pt-2 flex items-center justify-between">
+          <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">
-              {saveStatus ? <span className="text-emerald-400 font-medium">{saveStatus}</span> : 'Profile preferences govern pre-trade execution guardrails.'}
+              {saveStatus ? (
+                <span className="text-emerald-400 font-medium">{saveStatus}</span>
+              ) : onChainPolicy?.exists ? (
+                <span className="font-mono text-cyan-400">
+                  On-Chain PDA Active: {onChainPolicy.pda.slice(0, 6)}...{onChainPolicy.pda.slice(-4)} ({onChainPolicy.tradeCount} swaps)
+                </span>
+              ) : (
+                'Profile preferences govern pre-trade execution guardrails.'
+              )}
             </span>
-            <button
-              onClick={handleSaveProfile}
-              className="rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-4 py-2 text-xs transition-colors shadow-xs"
-            >
-              Save Profile
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPolicyPaused((p) => !p)}
+                className={cn(
+                  'rounded-lg border px-3 py-2 text-xs font-semibold transition-colors',
+                  policyPaused
+                    ? 'border-red-500/40 bg-red-500/15 text-red-400'
+                    : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                )}
+              >
+                Kill Switch: {policyPaused ? 'PAUSED' : 'ACTIVE'}
+              </button>
+              <button
+                type="button"
+                onClick={handleSyncOnChainPolicy}
+                disabled={isSyncingPolicy}
+                className="rounded-lg border border-primary/40 bg-primary/10 hover:bg-primary/20 text-primary font-semibold px-3.5 py-2 text-xs transition-colors flex items-center gap-1.5"
+              >
+                {isSyncingPolicy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
+                Sync On-Chain PDA
+              </button>
+              <button
+                onClick={handleSaveProfile}
+                className="rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground font-semibold px-4 py-2 text-xs transition-colors shadow-xs"
+              >
+                Save Profile
+              </button>
+            </div>
           </div>
+          {policyError && (
+            <p className="text-xs text-red-400 font-mono mt-1">{policyError}</p>
+          )}
+          {policyTxSig && (
+            <a
+              href={`https://solscan.io/tx/${policyTxSig}?cluster=devnet`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-mono text-emerald-400 hover:underline mt-1"
+            >
+              On-Chain Policy Synced ({policyTxSig.slice(0, 8)}...) <ExternalLink className="h-3 w-3" />
+            </a>
+          )}
         </div>
       </GlassPanel>
 

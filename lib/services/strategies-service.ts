@@ -1,4 +1,4 @@
-import { getSupabase, isSupabaseConfigured } from './supabase';
+import { getServerSupabase, getSupabase, isSupabaseConfigured } from './supabase';
 import { executePaperTrade } from './paper-trading-service';
 
 export interface MarketplaceStrategy {
@@ -34,34 +34,64 @@ export interface StrategySubscription {
 const STORAGE_KEY_SUBSCRIPTIONS = 'mitigator_strategy_subs_';
 const STORAGE_KEY_CUSTOM_STRATEGIES = 'mitigator_custom_strategies';
 
+function mapStrategyRow(row: Record<string, any>): MarketplaceStrategy {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    creator: String(row.creator),
+    description: String(row.description),
+    riskLevel: (row.risk_level || row.riskLevel || 'moderate') as MarketplaceStrategy['riskLevel'],
+    roi: Number(row.roi ?? 0),
+    drawdown: Number(row.drawdown ?? 0),
+    sharpe: Number(row.sharpe ?? 0),
+    winRate: Number(row.win_rate ?? row.winRate ?? 0),
+    volatility: Number(row.volatility ?? 0),
+    tradeFrequency: Number(row.trade_frequency ?? row.tradeFrequency ?? 0),
+    holdingPeriod: String(row.holding_period || row.holdingPeriod || '14d'),
+    concentration: Number(row.concentration ?? 0),
+    methodology: String(row.methodology || 'Pyth + Risk Engine'),
+    followers: Number(row.followers ?? 0),
+    copiers: Number(row.copiers ?? 0),
+    verified: Boolean(row.verified),
+    targetAssets: Array.isArray(row.target_assets)
+      ? row.target_assets
+      : Array.isArray(row.targetAssets)
+        ? row.targetAssets
+        : ['NVDAx'],
+  };
+}
+
 /**
- * Fetch marketplace strategies (from custom user models or database)
+ * Fetch marketplace strategies (from Supabase or local browser cache)
  */
 export async function getMarketplaceStrategies(): Promise<MarketplaceStrategy[]> {
-  let customStrats: MarketplaceStrategy[] = [];
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY_CUSTOM_STRATEGIES);
-      if (stored) customStrats = JSON.parse(stored);
-    } catch {
-      // ignore
-    }
-  }
-
   if (isSupabaseConfigured()) {
-    const supabase = getSupabase();
+    const supabase = typeof window === 'undefined' ? getServerSupabase() : getSupabase();
     if (supabase) {
       try {
-        const { data, error } = await supabase.from('strategies').select('*');
-        if (data && !error && data.length > 0) {
-          return [...customStrats, ...data];
+        const { data, error } = await supabase
+          .from('strategies')
+          .select('*')
+          .order('created_at', { ascending: false });
+        if (data && !error) {
+          return data.map(mapStrategyRow);
         }
       } catch (err) {
         console.warn('[Strategies] Supabase fetch error:', err);
       }
     }
   }
-  return customStrats;
+
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY_CUSTOM_STRATEGIES);
+      if (stored) return JSON.parse(stored);
+    } catch {
+      // ignore
+    }
+  }
+
+  return [];
 }
 
 /**
@@ -79,10 +109,31 @@ export async function createCustomStrategy(
   };
 
   if (isSupabaseConfigured()) {
-    const supabase = getSupabase();
+    const supabase = typeof window === 'undefined' ? getServerSupabase() : getSupabase();
     if (supabase) {
       try {
-        await supabase.from('strategies').insert(newStrategy);
+        const { error } = await supabase.from('strategies').insert({
+          id: newStrategy.id,
+          name: newStrategy.name,
+          creator: newStrategy.creator,
+          creator_address: newStrategy.creator,
+          description: newStrategy.description,
+          roi: newStrategy.roi,
+          drawdown: newStrategy.drawdown,
+          volatility: newStrategy.volatility,
+          sharpe: newStrategy.sharpe,
+          win_rate: newStrategy.winRate,
+          trade_frequency: newStrategy.tradeFrequency,
+          concentration: newStrategy.concentration,
+          holding_period: newStrategy.holdingPeriod,
+          methodology: newStrategy.methodology,
+          followers: newStrategy.followers,
+          copiers: newStrategy.copiers,
+          risk_level: newStrategy.riskLevel,
+          verified: newStrategy.verified,
+          target_assets: newStrategy.targetAssets,
+        });
+        if (error) console.warn('[Strategies] Supabase insert error:', error.message);
       } catch (err) {
         console.warn('[Strategies] Failed to save custom strategy to Supabase:', err);
       }

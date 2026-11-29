@@ -22,7 +22,7 @@ import { PublicNav } from '@/components/layout/PublicNav';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { GlassPanel } from '@/components/shared/GlassPanel';
 import { ScoreRing } from '@/components/shared/ScoreRing';
-import { getAllAssets } from '@/lib/mock-data';
+import { getAllAssets } from '@/lib/services/market-universe';
 import { useDashboardLiveData } from '@/lib/hooks/useDashboardLiveData';
 import { cn } from '@/lib/utils';
 

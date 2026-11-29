@@ -17,7 +17,7 @@ import {
 import { GlassPanel } from '@/components/shared/GlassPanel';
 import { SourceBadge, FreshnessBadge } from '@/components/shared/SourceBadge';
 import { PageTipSection } from '@/components/shared/PageTipSection';
-import { getAllAssets } from '@/lib/mock-data';
+import { getAllAssets } from '@/lib/services/market-universe';
 import { ProvenanceRecord } from '@/lib/services/provenance-service';
 import { cn } from '@/lib/utils';
 

@@ -10,23 +10,63 @@ export async function POST(req: NextRequest) {
     const { query = 'Should I buy $2,000 of NVDAx?', symbol = 'NVDAx', amount = 2000 } = body;
 
     const cleanSymbol = symbol.replace(/x$/, '');
-    const feed = PYTH_FEED_IDS[symbol] || PYTH_FEED_IDS['NVDAx'];
-
     // 1. Fetch live telemetry in parallel
     const [pythPrice, secFilings, jupQuote] = await Promise.all([
-      getLivePythPrice(symbol).catch(() => ({
-        price: feed.fallbackPrice,
-        conf: 0.02,
-        stalenessMs: 120,
-        isStale: false,
-      })),
+      getLivePythPrice(symbol),
       getLiveSECFilings(symbol).catch(() => []),
       getLiveJupiterQuote(symbol, amount).catch(() => null),
     ]);
 
-    // Check if an external LLM API key is provided
     const openAiKey = process.env.OPENAI_API_KEY;
     const geminiKey = process.env.GEMINI_API_KEY;
+
+    if (geminiKey) {
+      try {
+        const gemRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `You are MITIGATOR Co-Pilot, a quantitative risk advisor for tokenized stocks on Solana Devnet (program 6c8Sq6u5a5vyU2S5kvohGTnHwD1xK9fAoJJR6xayvJpc).
+Telemetry:
+- Asset: ${symbol} (${cleanSymbol})
+- Live Oracle Price: $${pythPrice.price} (±$${pythPrice.conf}, ${pythPrice.source})
+- SEC EDGAR Filings Verified: ${secFilings.length} (Latest: ${secFilings[0]?.form || 'N/A'})
+- Order Size: $${amount} USD
+User query: ${query}
+Return strict JSON with keys: verdict, summary, riskScore (1-100), confidence (1-100), recommendation.`,
+                    },
+                  ],
+                },
+              ],
+              generationConfig: { responseMimeType: 'application/json', temperature: 0.2 },
+            }),
+          }
+        );
+        if (gemRes.ok) {
+          const gemJson = await gemRes.json();
+          const text = gemJson?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (text) {
+            const parsed = JSON.parse(text);
+            return NextResponse.json({
+              ...parsed,
+              sources: [
+                { name: pythPrice.source, tier: 'CANONICAL', detail: `$${pythPrice.price}` },
+                { name: 'SEC EDGAR', tier: 'PRIMARY', detail: `${secFilings.length} Filings Verified` },
+                { name: jupQuote?.source || 'MITIGATOR Devnet Vault', tier: 'EXECUTABLE', detail: 'Route Verified' },
+              ],
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('[AI Route] Gemini fetch failed, trying next engine:', err);
+      }
+    }
 
     if (openAiKey) {
       try {

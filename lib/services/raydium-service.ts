@@ -72,8 +72,13 @@ export async function getRaydiumSwapQuote(
   symbol: string,
   amountUsdc: number,
   slippageBps: number = 50,
-  referencePrice: number = 218.29
+  referencePrice?: number
 ): Promise<RaydiumSwapQuote> {
+  if (!referencePrice || referencePrice <= 0) {
+    const { getLivePythPrice } = await import('./pyth-service');
+    const live = await getLivePythPrice(symbol);
+    referencePrice = live.price;
+  }
   const inputAmountMicro = Math.round(amountUsdc * 1_000_000); // USDC 6 decimals
   const priorityFee = await getRaydiumAutoFee();
 

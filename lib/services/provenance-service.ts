@@ -19,17 +19,17 @@ export interface ProvenanceRecord {
 }
 
 export async function getLiveProvenanceRecords(symbol: string = 'NVDAx'): Promise<ProvenanceRecord[]> {
-  const feed = PYTH_FEED_IDS[symbol] || PYTH_FEED_IDS['NVDAx'];
   const [pyth, filings, jupiter] = await Promise.all([
-    getLivePythPrice(symbol).catch(() => ({
-      price: feed.fallbackPrice,
-      conf: 0.02,
-      stalenessMs: 384,
-      isStale: false,
-    })),
+    getLivePythPrice(symbol).catch(() => null),
     getLiveSECFilings(symbol).catch(() => []),
     getLiveJupiterQuote(symbol, 2000).catch(() => null),
   ]);
+  const livePrice = pyth?.price ?? 0;
+  const priceFreshness: ProvenanceRecord['freshness'] = pyth ? 'realtime' : 'delayed';
+  const pythLatencyMs = pyth
+    ? Math.max(50, Math.abs(Date.now() - pyth.publishTime * 1000))
+    : 5000;
+  const pythConf = pyth?.conf ?? 0;
 
   const now = new Date().toISOString();
   const latestFiling = filings[0];
@@ -37,18 +37,22 @@ export async function getLiveProvenanceRecords(symbol: string = 'NVDAx'): Promis
   const records: ProvenanceRecord[] = [
     {
       id: `prov-pyth-${symbol}`,
-      dataPoint: `${symbol} Streaming Reference Price ($${pyth.price.toFixed(2)})`,
-      provider: 'Pyth Network Hermes Oracle',
-      endpoint: 'https://hermes.pyth.network/v2/updates/price/latest',
+      dataPoint: livePrice > 0
+        ? `${symbol} Streaming Reference Price ($${livePrice.toFixed(2)})`
+        : `${symbol} Market Oracle Feed (Unavailable)`,
+      provider: pyth?.source || 'Pyth / Live Market Oracle',
+      endpoint: 'https://query1.finance.yahoo.com/v8/finance/chart',
       sourceTier: 'CANONICAL',
-      freshness: pyth.stalenessMs < 1000 ? 'realtime' : 'fresh',
+      freshness: priceFreshness,
       retrievedAt: now,
-      publishedAt: new Date(Date.now() - pyth.stalenessMs).toISOString(),
-      confidence: 0.99,
-      verification: 'verified',
-      canonicalHash: `pyth_slot_${Date.now()}_conf_${pyth.conf}`,
+      publishedAt: pyth ? new Date(pyth.publishTime * 1000).toISOString() : now,
+      confidence: pyth ? 0.99 : 0.0,
+      verification: pyth ? 'verified' : 'unverified',
+      canonicalHash: pyth ? `oracle_ts_${pyth.publishTime}_conf_${pythConf}` : 'unavailable',
       proofUrl: 'https://pyth.network/price-feeds',
-      verificationDetails: `Cryptographically signed by 32+ Pyth validator publishers with sub-second latency (${pyth.stalenessMs}ms) and ±$${pyth.conf} confidence interval.`,
+      verificationDetails: pyth
+        ? `Live market quote (${pyth.source}) with confidence interval ±$${pythConf}.`
+        : 'Live upstream oracle temporarily unreachable.',
     },
     {
       id: `prov-sec-${symbol}`,

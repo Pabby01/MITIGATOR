@@ -39,14 +39,20 @@ export function getFallbackRpcUrl(network: 'devnet' | 'mainnet-beta' = 'devnet')
     : 'https://solana-rpc.publicnode.com';
 }
 
+import {
+  DEVNET_MANIFEST,
+  buildGuardedSwapTx,
+  getDevnetAssetBySymbol,
+  parseMitigatorProgramError,
+  signAndSendMitigatorTransaction,
+} from './mitigator-protocol';
+
 export const MEMO_PROGRAM_ID = new PublicKey(
   'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
 );
 
-// MITIGATOR Devnet Protocol Settlement Vault
-export const PROTOCOL_DEVNET_VAULT = new PublicKey(
-  'H6ARHf6YXhGYeQfUzQNGk6rDNnLBQKrenN712K4AQJEG'
-);
+// MITIGATOR Devnet Protocol Config & Settlement PDA
+export const PROTOCOL_DEVNET_VAULT = new PublicKey(DEVNET_MANIFEST.configPda);
 
 export interface ExecuteTradeParams {
   userAddress: string;
@@ -128,11 +134,76 @@ export async function executeRealSolanaTrade(
   const fallbackRpcUrl = getFallbackRpcUrl(network);
 
   let connection = new Connection(primaryRpcUrl, 'confirmed');
+  try {
+    await connection.getLatestBlockhash('confirmed');
+  } catch {
+    connection = new Connection(fallbackRpcUrl, 'confirmed');
+  }
 
-  // 1. Fetch latest blockhash with multi-node failover
+  // On Solana Devnet, execute real SPL Token CPI swap through deployed mitigator_protocol
+  const devnetAsset = getDevnetAssetBySymbol(symbol);
+  if (network === 'devnet' && devnetAsset) {
+    const amountInUi = side === 'buy' ? amountUsd : tokensAmount;
+    const expectedOutUi = side === 'buy' ? tokensAmount : amountUsd;
+    const minAmountOutUi = Math.max(0.000001, expectedOutUi * 0.985); // 1.5% worst-case slippage floor
+
+    const { tx } = await buildGuardedSwapTx(connection, {
+      userPubkey: userPublicKey,
+      symbol,
+      side,
+      amountInUi,
+      minAmountOutUi,
+      expectedOraclePriceUsd: executionPrice,
+      autoInitPolicy: {
+        maxOrderUsd: Math.max(25_000, Math.ceil(amountUsd * 2)),
+        maxSlippageBps: 500,
+      },
+    });
+
+    const signature = await signAndSendMitigatorTransaction(connection, tx, walletType);
+    const explorerUrl = `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
+    const solscanUrl = `https://solscan.io/tx/${signature}?cluster=devnet`;
+
+    // Persist execution receipt to Supabase (non-blocking)
+    if (typeof window !== 'undefined') {
+      fetch('/api/receipts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          walletAddress: userAddress,
+          txSignature: signature,
+          network: 'devnet',
+          instructionName: 'execute_guarded_swap',
+          symbol: devnetAsset.displaySymbol,
+          side,
+          amountIn: amountInUi,
+          amountOut: expectedOutUi,
+          oraclePriceUsd: executionPrice,
+          feeUsdc: Number((amountUsd * 0.001).toFixed(4)),
+        }),
+      }).catch(() => {});
+    }
+
+    return {
+      signature,
+      explorerUrl,
+      solscanUrl,
+      feeSol: 0.000005,
+      tradeSummary: {
+        symbol: devnetAsset.displaySymbol,
+        side,
+        amountUsd,
+        tokensReceived: tokensAmount,
+        price: executionPrice,
+        venue: `MITIGATOR Devnet Protocol (${devnetAsset.symbol})`,
+        settledAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  // Fallback Memo + micro settlement for non-vault Mainnet routes
   let blockhash: string;
   let lastValidBlockHeight: number;
-
   try {
     const latest = await connection.getLatestBlockhash('confirmed');
     blockhash = latest.blockhash;

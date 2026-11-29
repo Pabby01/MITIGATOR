@@ -41,12 +41,12 @@ pub const MIN_ORDER_USD_MICRO: u64 = 1_000_000; // $1.00 minimum policy cap
 
 // Anchor-compatible 8-byte instruction discriminators: sha256("global:<name>")[0..8]
 pub const DISC_INITIALIZE_PROTOCOL: [u8; 8] = [188, 233, 252, 106, 134, 146, 202, 91];
-pub const DISC_SET_PROTOCOL_PAUSED: [u8; 8] = [191, 90, 211, 143, 81, 162, 74, 49];
+pub const DISC_SET_PROTOCOL_PAUSED: [u8; 8] = [47, 62, 75, 69, 166, 0, 147, 157];
 pub const DISC_INITIALIZE_VAULT: [u8; 8] = [48, 191, 163, 44, 71, 129, 63, 164];
-pub const DISC_UPDATE_VAULT_PRICE: [u8; 8] = [100, 127, 27, 74, 210, 192, 139, 98];
-pub const DISC_UPSERT_RISK_POLICY: [u8; 8] = [185, 80, 148, 101, 47, 50, 210, 216];
-pub const DISC_FAUCET_MINT_USDC: [u8; 8] = [139, 77, 134, 152, 165, 19, 101, 182];
-pub const DISC_EXECUTE_GUARDED_SWAP: [u8; 8] = [217, 169, 43, 41, 105, 58, 124, 15];
+pub const DISC_UPDATE_VAULT_PRICE: [u8; 8] = [174, 241, 180, 182, 112, 195, 146, 116];
+pub const DISC_UPSERT_RISK_POLICY: [u8; 8] = [73, 47, 147, 143, 176, 128, 190, 94];
+pub const DISC_FAUCET_MINT_USDC: [u8; 8] = [233, 69, 55, 34, 214, 72, 215, 110];
+pub const DISC_EXECUTE_GUARDED_SWAP: [u8; 8] = [165, 207, 147, 12, 86, 223, 184, 62];
 
 // Account magic headers
 pub const MAGIC_CONFIG: [u8; 8] = *b"MITICFG1";

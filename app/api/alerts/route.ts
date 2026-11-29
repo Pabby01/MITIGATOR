@@ -15,24 +15,18 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const userAddress = searchParams.get('address') || 'guest';
 
-    // Fetch live prices for quick evaluation
-    const [nvda, tsla, aapl, msft] = await Promise.all([
-      getLivePythPrice('NVDAx').catch(() => ({ price: PYTH_FEED_IDS['NVDAx'].fallbackPrice })),
-      getLivePythPrice('TSLAx').catch(() => ({ price: PYTH_FEED_IDS['TSLAx'].fallbackPrice })),
-      getLivePythPrice('AAPLx').catch(() => ({ price: PYTH_FEED_IDS['AAPLx'].fallbackPrice })),
-      getLivePythPrice('MSFTx').catch(() => ({ price: PYTH_FEED_IDS['MSFTx'].fallbackPrice })),
-    ]);
+    // Fetch live prices for quick evaluation (omit any unavailable symbol rather than fabricating)
+    const multi = await import('@/lib/services/pyth-service').then((m) =>
+      m.getMultiLivePythPrices(['NVDAx', 'TSLAx', 'AAPLx', 'MSFTx', 'AMZNx', 'GOOGLx', 'METAx', 'COINx'])
+    );
 
-    const livePrices: Record<string, number> = {
-      NVDAx: nvda.price,
-      NVDA: nvda.price,
-      TSLAx: tsla.price,
-      TSLA: tsla.price,
-      AAPLx: aapl.price,
-      AAPL: aapl.price,
-      MSFTx: msft.price,
-      MSFT: msft.price,
-    };
+    const livePrices: Record<string, number> = {};
+    for (const [k, v] of Object.entries(multi)) {
+      if (v?.price > 0) {
+        livePrices[k] = v.price;
+        livePrices[k.replace(/x$/, '')] = v.price;
+      }
+    }
 
     const { alerts, newlyTriggeredCount } = await evaluateLiveAlerts(userAddress, livePrices);
 

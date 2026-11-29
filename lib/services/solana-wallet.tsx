@@ -10,7 +10,7 @@ export const SOLANA_CONFIG = {
     name: 'Solana Devnet',
     rpcUrl: process.env.NEXT_PUBLIC_SOLANA_RPC_URL || 'https://api.devnet.solana.com',
     fallbackRpcUrl: 'https://solana-devnet-rpc.publicnode.com',
-    usdcMint: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
+    usdcMint: '8fHKN4EaSmnn1FRbnGsXQcNzyvHX9xuNWu3jq4gBd386',
     explorer: (sig: string) => `https://solscan.io/tx/${sig}?cluster=devnet`,
   },
   'mainnet-beta': {

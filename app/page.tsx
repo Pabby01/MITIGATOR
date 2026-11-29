@@ -35,7 +35,7 @@ import { PublicNav } from '@/components/layout/PublicNav';
 import { PublicFooter } from '@/components/layout/PublicFooter';
 import { ProgressiveImage } from '@/components/shared/ProgressiveImage';
 import { LazyLoader } from '@/components/shared/LazyLoader';
-import { getAllAssets } from '@/lib/mock-data';
+import { getAllAssets } from '@/lib/services/market-universe';
 import { cn } from '@/lib/utils';
 
 const MarketUniverse = dynamic(

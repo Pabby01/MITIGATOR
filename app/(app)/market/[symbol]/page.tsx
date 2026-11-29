@@ -28,7 +28,7 @@ import { PythDualFeedRadar } from '@/components/market/PythDualFeedRadar';
 import { GlassPanel, PriceChange } from '@/components/shared/GlassPanel';
 import { ScoreRing } from '@/components/shared/ScoreRing';
 import { SourceBadge, RiskBadge, FreshnessBadge } from '@/components/shared/SourceBadge';
-import { getAsset, getHistoricalBars, getNews, getFilings, getSocialPosts, getTimelineEvents, getAIInsight } from '@/lib/mock-data';
+import { getAsset } from '@/lib/services/market-universe';
 import { useDashboardLiveData } from '@/lib/hooks/useDashboardLiveData';
 import { useSolanaWallet } from '@/lib/services/solana-wallet';
 import { getUserProfile, saveUserProfile, UserProfile } from '@/lib/services/user-profile';
@@ -51,11 +51,37 @@ export default function StockDetailPage() {
   const cleanSym = symbol.replace(/x$/, '');
   const liveQuote = quotes[cleanSym] || quotes[symbol];
 
-  const news = useMemo(() => getNews(symbol), [symbol]);
-  const defaultFilings = useMemo(() => getFilings(symbol), [symbol]);
-  const social = useMemo(() => getSocialPosts(symbol), [symbol]);
-  const timeline = useMemo(() => getTimelineEvents(symbol), [symbol]);
-  const defaultAiInsight = useMemo(() => getAIInsight(symbol, 2000), [symbol]);
+  const [liveNews, setLiveNews] = useState<
+    { id: string; headline: string; summary: string; source: string; url?: string; publishedAt: string; sentiment: 'positive' | 'negative' | 'neutral'; importance: 'low' | 'medium' | 'high'; sourceTier: 'PRIMARY' | 'SECONDARY' }[]
+  >([]);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/agents?agentId=news&symbol=${encodeURIComponent(symbol)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const result = data?.result;
+        const headlines: string[] = result?.telemetry?.crawledHeadlines || [];
+        if (active && headlines.length > 0) {
+          setLiveNews(
+            headlines.map((h: string, idx: number) => ({
+              id: `news-${idx}`,
+              headline: h,
+              summary: `Retrieved live by MITIGATOR News Scout from ${h.match(/^\[([^\]]+)\]/)?.[1] || 'Financial Feed'}.`,
+              source: h.match(/^\[([^\]]+)\]/)?.[1] || 'Live Financial Feed',
+              publishedAt: result.timestamp || new Date().toISOString(),
+              sentiment: 'neutral',
+              importance: idx === 0 ? 'high' : 'medium',
+              sourceTier: 'SECONDARY',
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [symbol]);
 
   const [liveFilings, setLiveFilings] = useState<SECFiling[]>([]);
   const [isFilingsLoading, setIsFilingsLoading] = useState(true);
@@ -173,7 +199,22 @@ export default function StockDetailPage() {
     };
   }, [symbol]);
 
-  const activeInsight = liveAiInsight?.insight || defaultAiInsight;
+  const timeline = useMemo(() => {
+    return liveFilings.slice(0, 8).map((f) => ({
+      id: f.accessionNumber,
+      type: `SEC Form ${f.form}`,
+      importance: (f.form === '10-K' || f.form === '8-K' ? 'high' : 'medium') as 'low' | 'medium' | 'high',
+      impact: 'neutral' as 'positive' | 'negative' | 'neutral',
+      title: `${f.companyName} filed Form ${f.form}`,
+      description: f.primaryDocDescription || `Official SEC EDGAR filing (${f.accessionNumber})`,
+      source: 'SEC EDGAR',
+      sourceTier: 'PRIMARY' as const,
+      confidence: 1.0,
+      timestamp: f.filingDate || new Date().toISOString(),
+    }));
+  }, [liveFilings]);
+
+  const activeInsight = liveAiInsight?.insight || null;
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
@@ -528,7 +569,11 @@ export default function StockDetailPage() {
       {/* News tab */}
       {tab === 'news' && (
         <div className="space-y-3">
-          {news.map((item, i) => (
+          {liveNews.length === 0 ? (
+            <GlassPanel className="p-6 text-center text-xs text-muted-foreground">
+              Fetching live financial news & catalysts for {symbol}...
+            </GlassPanel>
+          ) : liveNews.map((item, i) => (
             <motion.div key={item.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
               <GlassPanel hover className="p-4">
                 <div className="flex items-start justify-between gap-3 mb-2">
@@ -741,9 +786,9 @@ export default function StockDetailPage() {
                 <Brain className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-sm font-medium">{activeInsight.query}</p>
+                <p className="text-sm font-medium">{activeInsight?.query || `Analyze ${symbol} Risk & On-Chain Telemetry`}</p>
                 <p className="text-xs text-muted-foreground">
-                  Model: {activeInsight.modelVersion} · Confidence: {(activeInsight.confidence * 100).toFixed(0)}%
+                  Model: {activeInsight?.modelVersion || 'MITIGATOR Quantitative Engine'} · Confidence: {activeInsight ? `${(activeInsight.confidence * 100).toFixed(0)}%` : '—'}
                   {liveAiInsight?.liveContext?.oracleLatencyMs && (
                     <span className="ml-2 text-emerald-400 font-mono">
                       · Oracle: {liveAiInsight.liveContext.oracleLatencyMs}ms
@@ -760,7 +805,7 @@ export default function StockDetailPage() {
               ) : liveAiInsight ? (
                 <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-[11px] font-mono text-emerald-400">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  Live Pyth & SEC EDGAR
+                  Live Oracle & SEC EDGAR
                 </span>
               ) : (
                 <span className="text-xs text-muted-foreground font-mono">Real-Time Synthesis</span>
@@ -768,7 +813,7 @@ export default function StockDetailPage() {
             </div>
           </GlassPanel>
 
-          {activeInsight.sections.map((section: any, i: number) => (
+          {(activeInsight?.sections || []).map((section: any, i: number) => (
             <motion.div key={i} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
               <GlassPanel className="p-4">
                 <div className="flex items-start justify-between mb-2">

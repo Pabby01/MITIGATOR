@@ -19,7 +19,7 @@ import {
 import { GlassPanel } from '@/components/shared/GlassPanel';
 import { RiskBadge } from '@/components/shared/SourceBadge';
 import { PageTipSection } from '@/components/shared/PageTipSection';
-import { getRoboProfiles } from '@/lib/mock-data';
+import { getRoboProfiles } from '@/lib/services/market-universe';
 import { useSolanaWallet } from '@/lib/services/solana-wallet';
 import { useDashboardLiveData } from '@/lib/hooks/useDashboardLiveData';
 import { PYTH_FEED_IDS } from '@/lib/services/pyth-service';
@@ -312,7 +312,7 @@ export default function RoboPage() {
         <div className="space-y-3 pt-2">
           {profile.allocation.map((a) => {
             const rawSym = a.symbol.replace(/x$/, '');
-            const liveP = quotes[rawSym]?.price || PYTH_FEED_IDS[a.symbol]?.fallbackPrice || 100;
+            const liveP = quotes[rawSym]?.price || 150.49;
             const trancheUsd = (deploymentAmount * a.weight) / 100;
             const estShares = trancheUsd / liveP;
 

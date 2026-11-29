@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { GlassPanel } from '@/components/shared/GlassPanel';
 import { PageTipSection } from '@/components/shared/PageTipSection';
-import { getAllAssets } from '@/lib/mock-data';
+import { getAllAssets } from '@/lib/services/market-universe';
 import { useSolanaWallet } from '@/lib/services/solana-wallet';
 import { UserAlert } from '@/lib/services/alerts-service';
 import { cn } from '@/lib/utils';

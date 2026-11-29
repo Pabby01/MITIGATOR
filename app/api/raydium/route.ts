@@ -19,8 +19,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ priorityFeeMicroLamports: fee });
     }
 
-    const refPrice = PYTH_FEED_IDS[symbol]?.fallbackPrice || 218.29;
-    const quote = await getRaydiumSwapQuote(symbol, amount, slippageBps, refPrice);
+    const { getLivePythPrice } = await import('@/lib/services/pyth-service');
+    const live = await getLivePythPrice(symbol);
+    const quote = await getRaydiumSwapQuote(symbol, amount, slippageBps, live.price);
 
     return NextResponse.json({ quote });
   } catch (error: any) {

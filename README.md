@@ -9,8 +9,8 @@
 [![CoinGecko](https://img.shields.io/badge/CoinGecko-Live%20Market%20API-8DC63F?logo=coingecko&logoColor=white&style=for-the-badge)](https://www.coingecko.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](https://opensource.org/licenses/MIT)
 
-**Stocklana Hackathon 2026 • Official Production Edition**  
-*The Bloomberg + Smart Order Router for Tokenized Equities & RWAs on Solana.*
+**Dev3pack Global Hackathon 2026 • Official Submission**  
+*The Bloomberg + Guarded On-Chain Execution Router for Tokenized Equities & RWAs on Solana.*
 
 [Features](#-key-features) • [System Architecture](#-system-architecture--system-design) • [Venues Directory](#-global--pan-african-venues-directory) • [Risk Engine](#-multi-factor-quantitative-risk-engine) • [Live Devnet Swaps](#-dual-mode-paper-trading--live-devnet-sandbox) • [Judging Guide](#-hackathon-judging-verification-script)
 
@@ -343,10 +343,49 @@ Judges can verify all MITIGATOR capabilities on Solana Devnet:
 
 ---
 
-## 📜 Documentation Reference
+## ⛓️ Deployed Solana Devnet Program & SPL Token Addresses
 
-- **Comprehensive PRD**: [`MITIGATOR_PRD_Stocklana_2026.md`](file:///Users/admin/Downloads/MITIGATOR/project/MITIGATOR_PRD_Stocklana_2026.md)
-- **Walkthrough & Changelog**: [Walkthrough Artifact](file:///Users/admin/.gemini/antigravity-ide/brain/bae113e8-cdcd-4583-9627-442e6e043ae0/walkthrough.md)
+Written in `#![no_std]` Rust using **Pinocchio (`0.12.0`)** and compiled with `cargo-build-sbpf`.
+
+- **Program ID (`mitigator_protocol`):** [`6c8Sq6u5a5vyU2S5kvohGTnHwD1xK9fAoJJR6xayvJpc`](https://solscan.io/account/6c8Sq6u5a5vyU2S5kvohGTnHwD1xK9fAoJJR6xayvJpc?cluster=devnet)
+- **`ProtocolConfig` PDA:** `C3YsNwvoo7QaFRocf9LrEJEXAhKxJoVMrT4inVhFZULt`
+- **Devnet Settlement Mint (`dUSDC`):** `8fHKN4EaSmnn1FRbnGsXQcNzyvHX9xuNWu3jq4gBd386`
+- **Program Source:** [`programs/mitigator_protocol/src/lib.rs`](programs/mitigator_protocol/src/lib.rs)
+
+| Token | Equity | Devnet SPL Mint | `AssetVault` PDA |
+| :--- | :--- | :--- | :--- |
+| `dNVDAx` | NVIDIA (`NVDA`) | `J6JUoPkkwVC6e7yfz9x2o8bBtPs7kBbcUsbkx4YmDHDG` | `D6DbdAXTM69igoNzGRednYDaRQ3WJTPNPmEtRm8J1fgE` |
+| `dAAPLx` | Apple (`AAPL`) | `3ybySQhg3uQ3Hrinwn5wGqnNmLx4ZLG7D5gseait1KGR` | `2xrs2MCJmcE5P8AiMM4Z6YN23dcfDLE3QccdGnMGNMXH` |
+| `dTSLAx` | Tesla (`TSLA`) | `9qTJ5KmFDvHZADmw7pA62NF92DTH2bLZrqPYusYxDEoe` | `EFwqbPoaxg8qodBDXw5XVSjJxdkcgAkjyRnhdN2CPPCh` |
+| `dMSFTx` | Microsoft (`MSFT`) | `9TzXGf46jXkQ3UZdER9tdMPL87yYnhuATcUCuEdyKMNr` | `443f4hTCwzWnteD5kVJ2WWRAkGozUYZZV4XhuMzSjAdF` |
+| `dAMZNx` | Amazon (`AMZN`) | `HDmimKwbebRRyp68yt4UzJTw57erP7LMhEg8Km1EHWP2` | `DN9iCTJFdEbhHT952cvVDnpwRq425xnjZWcuALw6EyST` |
+| `dGOOGLx` | Alphabet (`GOOGL`) | `7WK8G4W94cpHSiysmAPLK5r1hhvxJen1vvnrCa8YXF7r` | `G6RuwdibpjGFSzNiNmpPu9z27CGLSsFpkamk1w5WnTgp` |
+| `dMETAx` | Meta (`META`) | `5qcrKZaZGYwngwSKoVbju94erTTNmhQ2XLzzxynxjLvo` | `FtXxHPQAzgM3nAqr8kQTEVCVCkA9afKEn1PeANr9PiBf` |
+| `dCOINx` | Coinbase (`COIN`) | `E5mfKrW3736oGi3jaaJ87BKZFDUWZ7DowEkjaznjLrxh` | `Hmv6W9rFSsPcZdBK8Lu9ChKrq1vWHymLXDNXAGfmpkyz` |
+
+### Local Setup & Verification
+
+```bash
+# 1. Install dependencies & configure .env.local (see .env.example)
+npm install
+cp .env.example .env.local
+
+# 2. Apply Supabase PostgreSQL schema (supabase/schema.sql in Supabase SQL Editor)
+
+# 3. Run Rust smart-contract unit tests & build sBPF binary
+cd programs/mitigator_protocol && cargo test && cargo build-sbpf
+
+# 4. Run Next.js app
+npm run dev
+```
+
+---
+
+## 📜 Documentation & Submission Reference
+
+- **Hackathon Submission Dossier**: [`HACKATHON_SUBMISSION.md`](HACKATHON_SUBMISSION.md)
+- **On-Chain Manifest**: [`lib/config/devnet-manifest.json`](lib/config/devnet-manifest.json)
+- **Supabase Database Schema**: [`supabase/schema.sql`](supabase/schema.sql)
 
 ---
 
@@ -356,7 +395,7 @@ This project is licensed under the MIT License — see the [LICENSE](LICENSE) fi
 
 <div align="center">
 
-**MITIGATOR — Built for the Stocklana 2026 Hackathon.**  
+**MITIGATOR — Built for the Dev3pack Global Hackathon 2026.**  
 *“Don't just trade. Understand the risk first.”*
 
 </div>

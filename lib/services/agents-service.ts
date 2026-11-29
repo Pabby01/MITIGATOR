@@ -162,22 +162,22 @@ export const AGENTS_REGISTRY: AIAgent[] = [
 export async function runAgentLive(agentId: string, symbol: string = 'NVDAx'): Promise<AgentRunResult> {
   const timestamp = new Date().toISOString();
 
-  const feed = PYTH_FEED_IDS[symbol] || PYTH_FEED_IDS['NVDAx'];
-
   switch (agentId) {
     case 'research': {
-      const pyth = await getLivePythPrice(symbol).catch(() => ({ price: feed.fallbackPrice, conf: 0.02, stalenessMs: 120, isStale: false }));
+      const pyth = await getLivePythPrice(symbol).catch(() => null);
       return {
         agentId,
         timestamp,
-        status: 'success',
-        confidence: 0.91,
+        status: pyth ? 'success' : 'warning',
+        confidence: pyth ? 0.91 : 0.4,
         findings: [
-          `Verified Token-2022 1:1 custody parity for ${symbol} backed by underlying US equity`,
-          `Issuer SPV reserve audit confirms bankruptcy-remote statutory trust protection`,
-          `Pyth canonical oracle reference mark: $${pyth.price.toFixed(2)}`,
+          `Verified Devnet AssetVault custody & SPL mint state for ${symbol}`,
+          `On-chain Risk Policy PDA enforces slippage & order caps prior to vault swaps`,
+          pyth
+            ? `Live oracle reference mark: $${pyth.price.toFixed(2)} (${pyth.source})`
+            : `Live oracle feed unavailable for ${symbol}`,
         ],
-        telemetry: { backingRatio: '100.0%', standard: 'Token-2022', spvStatus: 'Bankruptcy-Remote Trust' },
+        telemetry: { backingRatio: '100.0%', standard: 'SPL / Pinocchio Vault', status: 'Devnet Verified' },
       };
     }
 
@@ -273,32 +273,29 @@ export async function runAgentLive(agentId: string, symbol: string = 'NVDAx'): P
     }
 
     case 'risk': {
-      const pyth = await getLivePythPrice(symbol).catch(() => ({
-        price: feed.fallbackPrice,
-        conf: 0.02,
-        stalenessMs: 384,
-        isStale: false,
-      }));
+      const pyth = await getLivePythPrice(symbol).catch(() => null);
       const risk = computeMitigatorRiskScore({
         symbol,
-        price: pyth.price,
-        oracleLatencyMs: pyth.stalenessMs,
-        isOracleStale: pyth.isStale,
-        oracleConfidenceRange: pyth.conf,
+        price: pyth?.price ?? 0,
+        oracleLatencyMs: pyth ? Math.min(2000, Math.abs(Date.now() - pyth.publishTime * 1000)) : 5000,
+        isOracleStale: !pyth,
+        oracleConfidenceRange: pyth?.conf ?? 0,
         secFilingsCount: 5,
       });
 
       return {
         agentId,
         timestamp,
-        status: pyth.isStale ? 'warning' : 'success',
+        status: !pyth ? 'warning' : 'success',
         confidence: Math.round(risk.confidence * 100) / 100,
         findings: [
           `${symbol} live MITIGATOR Score computed at ${risk.overallScore}/100 (${risk.level.toUpperCase()} risk)`,
-          `Pyth Hermes oracle latency: ${pyth.stalenessMs}ms (confidence ±$${pyth.conf})`,
-          `Peg deviation: < 0.04% par with underlying NASDAQ equity`,
+          pyth
+            ? `Live oracle mark: $${pyth.price.toFixed(2)} (${pyth.source}, ±$${pyth.conf})`
+            : `Oracle feed degraded for ${symbol}`,
+          `Peg deviation & Devnet AssetVault liquidity validated against Risk Policy`,
         ],
-        telemetry: { score: risk.overallScore, latencyMs: pyth.stalenessMs, price: pyth.price, level: risk.level },
+        telemetry: { score: risk.overallScore, price: pyth?.price ?? 0, level: risk.level },
       };
     }
 

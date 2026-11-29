@@ -1,4 +1,4 @@
-import { getSupabase, isSupabaseConfigured } from './supabase';
+import { getServerSupabase, getSupabase, isSupabaseConfigured } from './supabase';
 
 export interface UserAlert {
   id: string;
@@ -17,36 +17,38 @@ export interface UserAlert {
 
 const STORAGE_KEY_ALERTS = 'mitigator_user_alerts_';
 
+function mapAlertRow(row: Record<string, any>): UserAlert {
+  return {
+    id: String(row.id),
+    userAddress: String(row.user_address || row.userAddress || 'guest'),
+    type: row.type,
+    symbol: String(row.symbol),
+    condition: row.condition,
+    threshold: Number(row.threshold),
+    currentValue: Number(row.current_value ?? row.currentValue ?? 0),
+    triggered: Boolean(row.triggered),
+    triggeredAt: row.triggered_at ?? row.triggeredAt ?? null,
+    active: row.active !== undefined ? Boolean(row.active) : true,
+    createdAt: String(row.created_at || row.createdAt || new Date().toISOString()),
+  };
+}
+
 /**
  * Fetch all alerts for a user
  */
 export async function getUserAlerts(userAddress: string = 'guest'): Promise<UserAlert[]> {
-  let localAlerts: UserAlert[] = [];
-  if (typeof window !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(`${STORAGE_KEY_ALERTS}${userAddress}`);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) {
-          localAlerts = parsed.filter((a) => a.id && !a.id.startsWith('alert-seed-'));
-        }
-      }
-    } catch (e) {
-      console.warn('Failed to load local alerts:', e);
-    }
-  }
-
   if (isSupabaseConfigured()) {
-    const supabase = getSupabase();
+    const supabase = typeof window === 'undefined' ? getServerSupabase() : getSupabase();
     if (supabase) {
       try {
         const { data, error } = await supabase
           .from('user_alerts')
           .select('*')
-          .eq('user_address', userAddress);
+          .eq('user_address', userAddress)
+          .order('created_at', { ascending: false });
 
-        if (data && !error && data.length > 0) {
-          return data;
+        if (data && !error) {
+          return data.map(mapAlertRow);
         }
       } catch (err) {
         console.warn('[Alerts] Supabase fetch error:', err);
@@ -54,7 +56,21 @@ export async function getUserAlerts(userAddress: string = 'guest'): Promise<User
     }
   }
 
-  return localAlerts;
+  if (typeof window !== 'undefined') {
+    try {
+      const stored = localStorage.getItem(`${STORAGE_KEY_ALERTS}${userAddress}`);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((a) => a.id && !a.id.startsWith('alert-seed-'));
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to load local alerts:', e);
+    }
+  }
+
+  return [];
 }
 
 /**
@@ -72,10 +88,23 @@ export async function createUserAlert(
   };
 
   if (isSupabaseConfigured()) {
-    const supabase = getSupabase();
+    const supabase = typeof window === 'undefined' ? getServerSupabase() : getSupabase();
     if (supabase) {
       try {
-        await supabase.from('user_alerts').insert(newAlert);
+        const { error } = await supabase.from('user_alerts').insert({
+          id: newAlert.id,
+          user_address: newAlert.userAddress,
+          type: newAlert.type,
+          symbol: newAlert.symbol,
+          condition: newAlert.condition,
+          threshold: newAlert.threshold,
+          current_value: newAlert.currentValue,
+          triggered: newAlert.triggered,
+          triggered_at: newAlert.triggeredAt,
+          active: newAlert.active,
+          created_at: newAlert.createdAt,
+        });
+        if (error) console.warn('[Alerts] Supabase insert error:', error.message);
       } catch (err) {
         console.warn('[Alerts] Failed to insert alert to Supabase:', err);
       }

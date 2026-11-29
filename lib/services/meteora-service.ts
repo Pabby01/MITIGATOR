@@ -154,8 +154,13 @@ export async function getMeteoraDlmmQuote(
   symbol: string,
   amountUsdc: number,
   slippageBps: number = 50,
-  referencePrice: number = 218.29
+  referencePrice?: number
 ): Promise<MeteoraDlmmQuote> {
+  if (!referencePrice || referencePrice <= 0) {
+    const { getLivePythPrice } = await import('./pyth-service');
+    const live = await getLivePythPrice(symbol);
+    referencePrice = live.price;
+  }
   const pair = await getMeteoraDlmmPair(symbol);
 
   // Concentrated liquidity bin impact: smaller orders have nearly 0 impact; large orders walk bins

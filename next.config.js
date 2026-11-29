@@ -1,9 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  eslint: {
-    ignoreDuringBuilds: true,
-  },
   compress: true,
+  experimental: {
+    esmExternals: 'loose',
+    serverComponentsExternalPackages: ['@solana/web3.js', '@solana/spl-token', 'rpc-websockets'],
+  },
   poweredByHeader: false,
   images: {
     formats: ['image/avif', 'image/webp'],

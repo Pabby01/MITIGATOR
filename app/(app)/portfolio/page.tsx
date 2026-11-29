@@ -33,18 +33,31 @@ import { cn } from '@/lib/utils';
 export default function PortfolioPage() {
   const { connected, shortAddress, address, balanceSol, balanceUsdc, walletType, setIsModalOpen } =
     useSolanaWallet();
-  const { quotes } = useDashboardLiveData();
+  const { quotes, portfolio: liveWalletPortfolio } = useDashboardLiveData();
   const userAddress = address || 'guest';
 
   // Mode: 'paper' (virtual paper trading portfolio) vs 'vault' (live on-chain wallet holdings)
-  const [viewMode, setViewMode] = useState<'paper' | 'vault'>('paper');
+  const [viewMode, setViewMode] = useState<'paper' | 'vault'>('vault');
   const [paperPortfolio, setPaperPortfolio] = useState<PaperPortfolioSummary | null>(null);
   const [isLoadingPaper, setIsLoadingPaper] = useState(true);
+  const [onChainReceipts, setOnChainReceipts] = useState<any[]>([]);
 
-  // Live CoinGecko & Pyth SOL price
-  const liveSolPrice = quotes['SOL']?.price || 97.16;
+  const liveSolPrice = quotes['SOL']?.price || 70.39;
   const solValueUsd = balanceSol * liveSolPrice;
-  const totalOnChainValue = connected ? solValueUsd + balanceUsdc : 0;
+  const totalOnChainValue = connected ? liveWalletPortfolio.totalValue || solValueUsd + balanceUsdc : 0;
+
+  useEffect(() => {
+    if (!connected || !address) {
+      setOnChainReceipts([]);
+      return;
+    }
+    fetch(`/api/receipts?wallet=${encodeURIComponent(address)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.receipts) setOnChainReceipts(d.receipts);
+      })
+      .catch(() => {});
+  }, [connected, address]);
 
   // Load paper trading portfolio
   const fetchPaperPortfolio = async () => {
@@ -84,7 +97,7 @@ export default function PortfolioPage() {
       });
     } else {
       if (!connected || totalOnChainValue <= 0) return [];
-      return [
+      const holdings = [
         {
           symbol: 'SOL',
           quantity: balanceSol,
@@ -92,8 +105,20 @@ export default function PortfolioPage() {
           valueUsd: solValueUsd,
         },
       ];
+      for (const [sym, qty] of Object.entries(liveWalletPortfolio.stockBalances || {})) {
+        if (qty > 0) {
+          const p = quotes[sym.replace(/x$/, '')]?.price || quotes[sym]?.price || 0;
+          holdings.push({
+            symbol: sym,
+            quantity: qty,
+            currentPrice: p,
+            valueUsd: qty * p,
+          });
+        }
+      }
+      return holdings;
     }
-  }, [viewMode, openPaperPositions, quotes, connected, totalOnChainValue, balanceSol, liveSolPrice, solValueUsd]);
+  }, [viewMode, openPaperPositions, quotes, connected, totalOnChainValue, balanceSol, liveSolPrice, solValueUsd, liveWalletPortfolio.stockBalances]);
 
   const simulatorCash = viewMode === 'paper' ? (paperPortfolio?.cashBalance || 100000) : balanceUsdc;
   const simulatorTotal = viewMode === 'paper' ? (paperPortfolio?.totalPortfolioValue || 100000) : totalOnChainValue;
@@ -548,6 +573,59 @@ export default function PortfolioPage() {
           </div>
         </GlassPanel>
       </div>
+
+      {/* On-Chain Execution Receipts (Devnet mitigator_protocol + Supabase) */}
+      {connected && (
+        <GlassPanel className="p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-semibold tracking-wide flex items-center gap-2">
+              <Layers className="h-4 w-4 text-primary" />
+              Verified Devnet On-Chain Receipts
+            </h2>
+            <span className="text-[11px] font-mono text-muted-foreground">
+              mitigator_protocol · 6c8Sq6...vJpc
+            </span>
+          </div>
+          {onChainReceipts.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              No Devnet swaps recorded yet for this wallet. Execute a guarded swap or mint Devnet dUSDC in the{' '}
+              <Link href="/execution" className="text-primary hover:underline">Execution Router</Link>.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-border text-muted-foreground uppercase text-[10px]">
+                    <th className="text-left py-2">Instruction</th>
+                    <th className="text-left py-2">Asset / Side</th>
+                    <th className="text-right py-2">Amount Out</th>
+                    <th className="text-right py-2">TX</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {onChainReceipts.slice(0, 10).map((r: any) => (
+                    <tr key={r.id || r.txSignature} className="border-b border-border/50">
+                      <td className="py-2 font-mono">{r.instructionName}</td>
+                      <td className="py-2">{r.symbol || 'POLICY'} {r.side ? `(${String(r.side).toUpperCase()})` : ''}</td>
+                      <td className="py-2 text-right font-mono">{Number(r.amountOut || 0).toFixed(4)}</td>
+                      <td className="py-2 text-right">
+                        <a
+                          href={`https://solscan.io/tx/${r.txSignature}?cluster=devnet`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-cyan-400 hover:underline inline-flex items-center gap-1 font-mono"
+                        >
+                          {String(r.txSignature).slice(0, 8)}... <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </GlassPanel>
+      )}
 
       {/* PRD §18 Position Shock Scenario Simulator */}
       <PortfolioStressSimulator

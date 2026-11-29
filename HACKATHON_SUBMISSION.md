@@ -1,6 +1,6 @@
 # 🏆 MITIGATOR — Master Hackathon Submission & Technical Dossier
-### Stocklana Hackathon 2026 • Official Production Edition
-*The Institutional Bloomberg Terminal & Smart Order Execution Router for Tokenized Equities and Real-World Assets (RWAs) on Solana.*
+### Dev3pack Global Hackathon 2026 • Official Submission
+*The Institutional Bloomberg Terminal & Guarded On-Chain Execution Router for Tokenized Equities and Real-World Assets (RWAs) on Solana.*
 
 ---
 
@@ -26,12 +26,13 @@
 - **Tagline:** The Bloomberg Terminal & Smart Order Execution Router for Tokenized Stocks on Solana.
 - **Production URL:** [https://mitigator-xi.vercel.app](https://mitigator-xi.vercel.app)
 - **Source Code Repository:** [https://github.com/Pabby01/MITIGATOR](https://github.com/Pabby01/MITIGATOR)
-- **Target Tracks:** 
-  1. Financial Infrastructure & RWAs
-  2. Smart DEX Routing & Trading Tools
-  3. AI Agents & Automated Intelligence
-  4. Pan-African & Global Financial Inclusion
-- **Target Runtimes:** Solana Mainnet-Beta & Solana Devnet (Token-2022 + SPL Memo v2)
+- **Target Tracks (Dev3pack Global Hackathon 2026):**
+  1. Best App Overall on Solana ($5,000) — `#![no_std]` Rust Pinocchio program `6c8Sq6u5a5vyU2S5kvohGTnHwD1xK9fAoJJR6xayvJpc` deployed on Solana Devnet
+  2. Best DeFi App on Solana ($250) — On-chain `UserRiskPolicy` PDA guardrails + SPL Token `AssetVault` swaps
+  3. Best Agentic App on Solana — Multi-agent research, risk, SEC EDGAR & execution pipeline
+  4. Best Solana App Using Supabase — PostgreSQL + Realtime persistence across execution receipts, risk profiles, alerts, strategies & community research
+  5. Dev3pack Local Track — Pan-African & Nigerian tokenized equity on-ramp telemetry
+- **Target Runtimes:** Solana Devnet (`mitigator_protocol`: `6c8Sq6u5a5vyU2S5kvohGTnHwD1xK9fAoJJR6xayvJpc`) & Mainnet-Beta
 
 ### The One-Sentence Pitch
 MITIGATOR is a high-performance Solana intelligence terminal and multi-venue execution router that unifies sub-second Pyth oracles, Wall Street SEC EDGAR XBRL filings, 12-factor quantitative risk scoring, and real on-chain Token-2022 settlement across Jupiter, Raydium, Meteora, and Backpack.
@@ -619,9 +620,9 @@ npm run dev
 
 <div align="center">
 
-**MITIGATOR — Built for the Stocklana 2026 Hackathon.**  
+**MITIGATOR — Built for the Dev3pack Global Hackathon 2026.**  
 *“Don't just trade. Understand the risk first.”*
 
-[Live Production App](https://mitigator-xi.vercel.app) • [GitHub Repository](https://github.com/Pabby01/MITIGATOR) • [PRD Document](MITIGATOR_PRD_Stocklana_2026.md)
+[Live Production App](https://mitigator-xi.vercel.app) • [GitHub Repository](https://github.com/Pabby01/MITIGATOR) • [README](README.md)
 
 </div>

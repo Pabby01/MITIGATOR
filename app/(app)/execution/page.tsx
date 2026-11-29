@@ -20,11 +20,21 @@ import {
 } from 'lucide-react';
 import { GlassPanel } from '@/components/shared/GlassPanel';
 import { PageTipSection } from '@/components/shared/PageTipSection';
-import { getAllAssets } from '@/lib/mock-data';
-import { useSolanaWallet } from '@/lib/services/solana-wallet';
+import { getAllAssets } from '@/lib/services/market-universe';
+import { useSolanaWallet, SOLANA_CONFIG } from '@/lib/services/solana-wallet';
 import { useDashboardLiveData } from '@/lib/hooks/useDashboardLiveData';
-import { PYTH_FEED_IDS } from '@/lib/services/pyth-service';
 import { executeRealSolanaTrade } from '@/lib/services/solana-transaction';
+import {
+  MITIGATOR_PROGRAM_ID,
+  DEVNET_MANIFEST,
+  buildFaucetMintUsdcTx,
+  fetchUserRiskPolicy,
+  fetchUserDevnetBalances,
+  getDevnetAssetBySymbol,
+  OnChainRiskPolicy,
+  signAndSendMitigatorTransaction,
+} from '@/lib/services/mitigator-protocol';
+import { Connection, PublicKey } from '@solana/web3.js';
 import { PythDualFeedRadar } from '@/components/market/PythDualFeedRadar';
 import { cn } from '@/lib/utils';
 
@@ -51,10 +61,71 @@ function ExecutionRouterContent() {
   const { connected, shortAddress, address, walletType, network, setIsModalOpen, refreshBalance } = useSolanaWallet();
 
   const [symbol, setSymbol] = useState(initialSymbol);
-  const [amount, setAmount] = useState(2000);
+  const [side, setSide] = useState<'buy' | 'sell'>('buy');
+  const [amount, setAmount] = useState(250);
   const [stage, setStage] = useState<'compare' | 'review' | 'sign' | 'confirmed'>('compare');
   const [executionMode, setExecutionMode] = useState<'paper' | 'onchain'>('onchain');
   const [executionError, setExecutionError] = useState<string | null>(null);
+  const [onChainPolicy, setOnChainPolicy] = useState<OnChainRiskPolicy | null>(null);
+  const [devnetStockBal, setDevnetStockBal] = useState(0);
+  const [devnetUsdcBal, setDevnetUsdcBal] = useState(0);
+  const [isMintingFaucet, setIsMintingFaucet] = useState(false);
+  const [faucetTxSig, setFaucetTxSig] = useState<string | null>(null);
+  const [selectedQuoteVenue, setSelectedQuoteVenue] = useState<string | null>(null);
+  const [quoteSecondsLeft, setQuoteSecondsLeft] = useState(8);
+  const [copiedSignature, setCopiedSignature] = useState(false);
+  const [isExecuting, setIsExecuting] = useState(false);
+  const [executedTrade, setExecutedTrade] = useState<any>(null);
+
+  useEffect(() => {
+    if (!connected || !address) {
+      setOnChainPolicy(null);
+      return;
+    }
+    const conn = new Connection(SOLANA_CONFIG.devnet.rpcUrl, 'confirmed');
+    const pk = new PublicKey(address);
+    fetchUserRiskPolicy(conn, pk).then(setOnChainPolicy).catch(() => {});
+    fetchUserDevnetBalances(conn, pk)
+      .then((b) => {
+        setDevnetUsdcBal(b.usdcBalance);
+        setDevnetStockBal(b.stockBalances[symbol] || 0);
+      })
+      .catch(() => {});
+  }, [connected, address, symbol, executedTrade, faucetTxSig]);
+
+  const handleMintFaucetUsdc = async () => {
+    if (!connected || !address) {
+      setIsModalOpen(true);
+      return;
+    }
+    setIsMintingFaucet(true);
+    setExecutionError(null);
+    try {
+      const conn = new Connection(`${window.location.origin}/api/rpc?network=devnet`, 'confirmed');
+      const tx = await buildFaucetMintUsdcTx(conn, new PublicKey(address), 1000);
+      const sig = await signAndSendMitigatorTransaction(conn, tx, walletType);
+      setFaucetTxSig(sig);
+      await refreshBalance().catch(() => {});
+      fetch('/api/receipts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          walletAddress: address,
+          txSignature: sig,
+          network: 'devnet',
+          instructionName: 'faucet_mint_usdc',
+          symbol: 'dUSDC',
+          side: 'faucet',
+          amountIn: 0,
+          amountOut: 1000,
+        }),
+      }).catch(() => {});
+    } catch (err: any) {
+      setExecutionError(err?.message || 'Devnet dUSDC faucet mint failed.');
+    } finally {
+      setIsMintingFaucet(false);
+    }
+  };
 
   useEffect(() => {
     if (connected) {
@@ -62,11 +133,6 @@ function ExecutionRouterContent() {
     }
   }, [connected]);
 
-  const [selectedQuoteVenue, setSelectedQuoteVenue] = useState<string | null>(null);
-  const [quoteSecondsLeft, setQuoteSecondsLeft] = useState(8);
-  const [copiedSignature, setCopiedSignature] = useState(false);
-  const [isExecuting, setIsExecuting] = useState(false);
-  const [executedTrade, setExecutedTrade] = useState<any>(null);
   const [backpackSession, setBackpackSession] = useState<{
     isMarketOpen: boolean;
     sessionDescription: string;
@@ -116,9 +182,14 @@ function ExecutionRouterContent() {
   }, [symbol, amount]);
 
   const cleanSymbol = symbol.replace(/x$/, '');
-  const basePrice = liveQuotes[cleanSymbol]?.price || PYTH_FEED_IDS[symbol]?.fallbackPrice || 100;
+  const manifestAsset = getDevnetAssetBySymbol(symbol);
+  const basePrice =
+    liveQuotes[cleanSymbol]?.price ||
+    manifestAsset?.initialPriceUsd ||
+    assets.find((a) => a.tokenizedAsset.symbol === symbol)?.quote.price ||
+    150.49;
 
-  // Build live multi-venue execution quotes grounded in real Pyth base price, Raydium Trade API, Meteora DLMM, and Backpack RFQ
+  // Build live multi-venue execution quotes prioritizing MITIGATOR Devnet Protocol Vault alongside Raydium/Meteora/Backpack
   const quotes = useMemo(() => {
     const raydiumPrice = raydiumLiveQuote?.expectedPrice || basePrice * 1.0002;
     const raydiumReceived = raydiumLiveQuote?.outAmount || amount / raydiumPrice;
@@ -131,6 +202,20 @@ function ExecutionRouterContent() {
     const meteoraFee = (meteoraLiveQuote?.dynamicFeePct || 0.11) / 100;
 
     return [
+      {
+        venue: `MITIGATOR Devnet Protocol Vault`,
+        venueType: 'On-Chain Guarded PDA',
+        rfqSymbol: manifestAsset?.symbol || `d${symbol}`,
+        expectedPrice: basePrice,
+        expectedReceived: (amount * 0.999) / basePrice,
+        spread: 0.0,
+        slippage: 0.001,
+        fee: amount * 0.001,
+        quoteType: 'executable',
+        routeComplexity: 'low',
+        settlement: `Program ${MITIGATOR_PROGRAM_ID.toBase58().slice(0, 6)}... (SPL CPI)`,
+        telemetry: `Vault: ${manifestAsset?.vaultPda.slice(0, 8) || 'PDA'}... · 0.10% Fee · Guardrails On-Chain`,
+      },
       {
         venue: 'Backpack Exchange RFQ',
         venueType: 'Institutional RFQ',
@@ -262,7 +347,7 @@ function ExecutionRouterContent() {
           body: JSON.stringify({
             userAddress: address || 'guest',
             symbol,
-            side: 'buy',
+            side,
             amountUsd: amount,
             venue: activeQuote.venue,
           }),
@@ -284,12 +369,13 @@ function ExecutionRouterContent() {
         }
       } else {
         // Real Solana On-Chain Web3 Execution with Connected Wallet
+        const tokensQty = amount / activeQuote.expectedPrice;
         const result = await executeRealSolanaTrade({
           userAddress: address!,
           symbol,
-          side: 'buy',
+          side,
           amountUsd: amount,
-          tokensAmount: activeQuote.expectedReceived,
+          tokensAmount: side === 'buy' ? activeQuote.expectedReceived : tokensQty,
           executionPrice: activeQuote.expectedPrice,
           venue: activeQuote.venue,
           network,
@@ -444,10 +530,77 @@ function ExecutionRouterContent() {
               />
             </div>
           </div>
-          <div className="flex items-end">
-            <div className="rounded-lg bg-primary/10 border border-primary/20 px-4 py-2 text-sm">
-              <span className="text-primary font-semibold">BUY {symbol}</span>
+          <div className="flex items-end gap-2">
+            <div className="flex rounded-lg border border-border bg-card/60 p-1">
+              <button
+                type="button"
+                onClick={() => setSide('buy')}
+                className={cn(
+                  'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors',
+                  side === 'buy' ? 'bg-emerald-500 text-white' : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                BUY {manifestAsset?.symbol || symbol}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSide('sell')}
+                className={cn(
+                  'px-3 py-1.5 rounded-md text-xs font-semibold transition-colors',
+                  side === 'sell' ? 'bg-red-500 text-white' : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                SELL {manifestAsset?.symbol || symbol}
+              </button>
             </div>
+            {network === 'devnet' && (
+              <button
+                type="button"
+                onClick={handleMintFaucetUsdc}
+                disabled={isMintingFaucet}
+                className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-2 text-xs font-semibold text-cyan-400 transition-colors flex items-center gap-1.5 whitespace-nowrap"
+              >
+                {isMintingFaucet ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Zap className="h-3.5 w-3.5" />}
+                Mint 1,000 dUSDC
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Live Devnet Balances & On-Chain UserRiskPolicy Bar */}
+        <div className="mt-3 pt-3 border-t border-border/60 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+          <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
+            <span>Program: <strong className="text-foreground">{MITIGATOR_PROGRAM_ID.toBase58().slice(0, 6)}...{MITIGATOR_PROGRAM_ID.toBase58().slice(-4)}</strong></span>
+            {connected && (
+              <>
+                <span>dUSDC: <strong className="text-emerald-400">{devnetUsdcBal.toLocaleString(undefined, { maximumFractionDigits: 2 })}</strong></span>
+                <span>{manifestAsset?.symbol || symbol}: <strong className="text-cyan-400">{devnetStockBal.toFixed(4)}</strong></span>
+              </>
+            )}
+            {onChainPolicy?.exists ? (
+              <span className={cn(onChainPolicy.paused ? 'text-red-400' : 'text-emerald-400')}>
+                On-Chain Policy: Max ${onChainPolicy.maxOrderUsd.toLocaleString()} · {(onChainPolicy.maxSlippageBps / 100).toFixed(2)}% Slippage · {onChainPolicy.paused ? 'PAUSED' : 'ACTIVE'}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">On-Chain Policy PDA: auto-initialized on first swap (or configure in Settings)</span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {faucetTxSig && (
+              <a
+                href={`https://solscan.io/tx/${faucetTxSig}?cluster=devnet`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-cyan-400 hover:underline inline-flex items-center gap-1"
+              >
+                Faucet TX <ExternalLink className="h-3 w-3" />
+              </a>
+            )}
+            {onChainPolicy?.exists && amount > onChainPolicy.maxOrderUsd && (
+              <span className="text-amber-400 font-semibold">
+                Exceeds ${onChainPolicy.maxOrderUsd.toLocaleString()} PDA Cap (Program Will Reject)
+              </span>
+            )}
           </div>
         </div>
       </GlassPanel>

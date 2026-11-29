@@ -14,7 +14,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { getAllAssets } from '@/lib/mock-data';
+import { getAllAssets } from '@/lib/services/market-universe';
 
 const SYMBOL_MAP: Record<string, { tv: string; exchange: string; name: string }> = {
   NVDAx: { tv: 'NASDAQ:NVDA', exchange: 'NASDAQ', name: 'NVIDIA Corporation' },

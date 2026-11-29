@@ -19,7 +19,7 @@ import { GlassPanel } from '@/components/shared/GlassPanel';
 import { ScoreRing } from '@/components/shared/ScoreRing';
 import { RiskBadge } from '@/components/shared/SourceBadge';
 import { PageTipSection } from '@/components/shared/PageTipSection';
-import { getAllAssets } from '@/lib/mock-data';
+import { getAllAssets } from '@/lib/services/market-universe';
 import { useDashboardLiveData } from '@/lib/hooks/useDashboardLiveData';
 import { computeMitigatorRiskScore } from '@/lib/services/risk-engine';
 import { PYTH_FEED_IDS } from '@/lib/services/pyth-service';
@@ -34,8 +34,8 @@ export default function RiskPage() {
   const [dca, setDca] = useState(true);
 
   const cleanSymbol = symbol.replace(/x$/, '');
-  const feed = PYTH_FEED_IDS[symbol] || PYTH_FEED_IDS['NVDAx'];
-  const liveQuote = quotes[cleanSymbol] || { price: feed.fallbackPrice, change24h: 0, changePct24h: 0 };
+  const assetMatch = assets.find((a) => a.tokenizedAsset.symbol === symbol);
+  const liveQuote = quotes[cleanSymbol] || { price: assetMatch?.quote.price || 150.49, change24h: 0, changePct24h: 0 };
 
   // Compute dynamic risk profile based on live telemetry and selected symbol/amount
   const riskProfile = useMemo(() => {

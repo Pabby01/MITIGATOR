@@ -1,8 +1,7 @@
 'use client';
 
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo, useRef, useEffect } from 'react';
 import { HistoricalBar, HistoricalDataset } from '@/types';
-import { getHistoricalBars } from '@/lib/mock-data';
 import { cn } from '@/lib/utils';
 import { BarChart3, TrendingUp, Eye, Activity } from 'lucide-react';
 
@@ -45,11 +44,27 @@ export function InteractiveMarketChart({
     onTimeframeChange?.(tf);
   };
 
-  const fetchedBars = useMemo(() => {
-    return getHistoricalBars(symbol, currentTimeframe as any, currentDataset);
-  }, [symbol, currentTimeframe, currentDataset]);
+  const [fetchedBars, setFetchedBars] = useState<HistoricalBar[]>([]);
 
-  const effectiveBars = bars || fetchedBars;
+  useEffect(() => {
+    if (bars && bars.length > 0) return;
+    let active = true;
+    fetch(
+      `/api/bars?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(currentTimeframe)}`
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && Array.isArray(data?.bars)) {
+          setFetchedBars(data.bars);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [bars, symbol, currentTimeframe, currentDataset]);
+
+  const effectiveBars = bars && bars.length > 0 ? bars : fetchedBars;
 
   const [chartType, setChartType] = useState<'candlestick' | 'line'>('candlestick');
   const [showVolume, setShowVolume] = useState(true);

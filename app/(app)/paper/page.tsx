@@ -29,7 +29,7 @@ import { AnimatedNumber } from '@/components/shared/AnimatedNumber';
 import { PageTipSection } from '@/components/shared/PageTipSection';
 import { useSolanaWallet } from '@/lib/services/solana-wallet';
 import { PaperPortfolioSummary, PaperTradeRecord } from '@/lib/services/paper-trading-service';
-import { getAllAssets } from '@/lib/mock-data';
+import { getAllAssets } from '@/lib/services/market-universe';
 import { PYTH_FEED_IDS } from '@/lib/services/pyth-service';
 import { executeRealSolanaTrade, requestDevnetAirdrop } from '@/lib/services/solana-transaction';
 import { cn } from '@/lib/utils';
@@ -105,9 +105,8 @@ export default function PaperTradingPage() {
   }, [assets, tradeSymbol]);
 
   const livePriceEstimate = useMemo(() => {
-    const feed = PYTH_FEED_IDS[tradeSymbol];
-    return feed ? feed.fallbackPrice : activeAsset.quote?.price || 100;
-  }, [tradeSymbol, activeAsset]);
+    return activeAsset.quote?.price || 150.49;
+  }, [activeAsset]);
 
   // Sync USD and Shares whenever inputs or price change
   const calculatedUsdAmount = useMemo(() => {

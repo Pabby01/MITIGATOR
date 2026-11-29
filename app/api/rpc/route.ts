@@ -1,105 +1,110 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
 
-/**
- * MITIGATOR — Resilient Solana JSON-RPC Gateway & Proxy
- * Bypasses public RPC CORS & 403 Access Forbidden restrictions by relaying
- * web3 client calls through a multi-node fallback cluster on the server side.
- */
+const ALLOWED_RPC_METHODS = new Set([
+  'getAccountInfo',
+  'getMultipleAccounts',
+  'getBalance',
+  'getLatestBlockhash',
+  'getTokenAccountBalance',
+  'getParsedTokenAccountsByOwner',
+  'getTokenAccountsByOwner',
+  'getSignatureStatuses',
+  'getTransaction',
+  'getMinimumBalanceForRentExemption',
+  'getFeeForMessage',
+  'sendTransaction',
+  'simulateTransaction',
+  'getSlot',
+  'getBlockHeight',
+  'getVersion',
+  'getEpochInfo',
+]);
 
-const MAINNET_ENDPOINTS = [
-  process.env.SOLANA_MAINNET_RPC,
+// Simple per-instance sliding window rate limit (prevents public RPC abuse)
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(key: string, maxReq = 120, windowMs = 60_000): boolean {
+  const now = Date.now();
+  const entry = rateBuckets.get(key);
+  if (!entry || now > entry.resetAt) {
+    rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxReq) return false;
+  entry.count += 1;
+  return true;
+}
+
+const MAINNET_RPC_NODES = [
+  process.env.NEXT_PUBLIC_SOLANA_MAINNET_RPC,
   'https://solana-rpc.publicnode.com',
   'https://api.mainnet-beta.solana.com',
 ].filter(Boolean) as string[];
 
-const DEVNET_ENDPOINTS = [
-  process.env.SOLANA_DEVNET_RPC,
+const DEVNET_RPC_NODES = [
   process.env.NEXT_PUBLIC_SOLANA_RPC_URL,
   'https://api.devnet.solana.com',
   'https://solana-devnet-rpc.publicnode.com',
 ].filter(Boolean) as string[];
 
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-};
-
-export async function OPTIONS() {
-  return new NextResponse(null, {
-    status: 204,
-    headers: CORS_HEADERS,
-  });
-}
-
-export async function POST(req: NextRequest) {
-  const url = new URL(req.url);
-  const network = url.searchParams.get('network') || 'devnet';
-
-  const candidates =
-    network === 'mainnet-beta' ? MAINNET_ENDPOINTS : DEVNET_ENDPOINTS;
-
-  let body: any;
+export async function POST(req: Request) {
   try {
-    body = await req.json();
-  } catch {
+    const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
+    if (!checkRateLimit(clientIp)) {
+      return NextResponse.json(
+        { jsonrpc: '2.0', error: { code: -32029, message: 'RPC proxy rate limit exceeded' } },
+        { status: 429 }
+      );
+    }
+
+    const body = await req.json();
+    const { searchParams } = new URL(req.url);
+    const network =
+      searchParams.get('network') ||
+      (process.env.NEXT_PUBLIC_SOLANA_NETWORK === 'mainnet-beta' ? 'mainnet-beta' : 'devnet');
+
+    const method = body?.method;
+    if (body?.jsonrpc !== '2.0' || typeof method !== 'string' || !ALLOWED_RPC_METHODS.has(method)) {
+      return NextResponse.json(
+        { jsonrpc: '2.0', id: body?.id ?? null, error: { code: -32601, message: 'RPC method not permitted' } },
+        { status: 400 }
+      );
+    }
+
+    const nodes = network === 'mainnet-beta' ? MAINNET_RPC_NODES : DEVNET_RPC_NODES;
+    let lastError: any = null;
+
+    for (const rpcUrl of nodes) {
+      try {
+        const res = await fetch(rpcUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+          cache: 'no-store',
+        });
+
+        if (res.status === 401 || res.status === 403 || res.status === 429) {
+          continue;
+        }
+        const json = await res.json();
+        return NextResponse.json(json, { status: res.status });
+      } catch (e) {
+        lastError = e;
+      }
+    }
+
     return NextResponse.json(
-      { jsonrpc: '2.0', error: { code: -32700, message: 'Parse error: invalid JSON' }, id: null },
-      { status: 400, headers: CORS_HEADERS }
+      {
+        jsonrpc: '2.0',
+        id: body?.id ?? null,
+        error: { code: -32002, message: lastError?.message || 'All upstream Solana RPC nodes failed' },
+      },
+      { status: 502 }
+    );
+  } catch (err: any) {
+    return NextResponse.json(
+      { jsonrpc: '2.0', error: { code: -32700, message: err?.message || 'Invalid JSON-RPC payload' } },
+      { status: 400 }
     );
   }
-
-  let lastError: any = null;
-
-  for (const endpoint of candidates) {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6000);
-
-      const upstreamRes = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'User-Agent': 'MITIGATOR-Solana-Gateway/1.0',
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-        cache: 'no-store',
-      });
-
-      clearTimeout(timeoutId);
-
-      if (!upstreamRes.ok) {
-        lastError = `HTTP ${upstreamRes.status} from ${endpoint}`;
-        continue;
-      }
-
-      const data = await upstreamRes.json();
-
-      // If upstream returned an RPC access forbidden error, try next fallback node
-      if (data?.error?.code === 403 || data?.error?.message?.includes('forbidden')) {
-        lastError = `RPC 403 forbidden from ${endpoint}`;
-        continue;
-      }
-
-      return NextResponse.json(data, {
-        status: 200,
-        headers: CORS_HEADERS,
-      });
-    } catch (err: any) {
-      lastError = err?.message || String(err);
-    }
-  }
-
-  return NextResponse.json(
-    {
-      jsonrpc: '2.0',
-      error: {
-        code: -32603,
-        message: `All Solana RPC nodes failed: ${lastError || 'Unknown gateway failure'}`,
-      },
-      id: body?.id ?? null,
-    },
-    { status: 502, headers: CORS_HEADERS }
-  );
 }
