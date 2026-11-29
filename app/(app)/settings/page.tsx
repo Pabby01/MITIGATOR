@@ -8,7 +8,6 @@ import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { PageTipSection } from '@/components/shared/PageTipSection';
 import { useSolanaWallet, SOLANA_CONFIG } from '@/lib/services/solana-wallet';
 import { getUserProfile, saveUserProfile, UserProfile } from '@/lib/services/user-profile';
-import { isSupabaseConfigured } from '@/lib/services/supabase';
 import {
   buildUpsertRiskPolicyTx,
   fetchUserRiskPolicy,
@@ -36,16 +35,33 @@ export default function SettingsPage() {
   const [policyTxSig, setPolicyTxSig] = useState<string | null>(null);
   const [policyError, setPolicyError] = useState<string | null>(null);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
-  const isSupabaseActive = isSupabaseConfigured();
+  const [isSupabaseActive, setIsSupabaseActive] = useState(false);
 
   useEffect(() => {
-    getUserProfile(address || 'guest').then((p) => {
-      setProfile(p);
-      setDisplayName(p.displayName);
-      setRiskTolerance(p.riskTolerance);
-      setMaxOrderSize(p.maxOrderSizeUsd);
-      setMaxSlippage(p.maxSlippagePct);
-    });
+    fetch(`/api/profile?wallet=${encodeURIComponent(address || 'guest')}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (typeof data?.supabaseConfigured === 'boolean') {
+          setIsSupabaseActive(data.supabaseConfigured);
+        }
+        const p: UserProfile | undefined = data?.profile;
+        if (p) {
+          setProfile(p);
+          setDisplayName(p.displayName);
+          setRiskTolerance(p.riskTolerance);
+          setMaxOrderSize(p.maxOrderSizeUsd);
+          setMaxSlippage(p.maxSlippagePct);
+        }
+      })
+      .catch(() => {
+        getUserProfile(address || 'guest').then((p) => {
+          setProfile(p);
+          setDisplayName(p.displayName);
+          setRiskTolerance(p.riskTolerance);
+          setMaxOrderSize(p.maxOrderSizeUsd);
+          setMaxSlippage(p.maxSlippagePct);
+        });
+      });
     if (connected && address) {
       const conn = new Connection(SOLANA_CONFIG.devnet.rpcUrl, 'confirmed');
       fetchUserRiskPolicy(conn, new PublicKey(address))
