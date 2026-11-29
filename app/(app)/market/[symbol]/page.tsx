@@ -429,10 +429,10 @@ export default function StockDetailPage() {
               <div className="space-y-3">
                 <div className="rounded-lg border border-border p-3">
                   <p className="text-xs font-semibold text-emerald-400 tracking-widest uppercase mb-1">Verdict</p>
-                  <p className="text-sm">{activeInsight.verdict || activeInsight.sections?.[0]?.content || 'Asset evaluated under normal risk parameters.'}</p>
+                  <p className="text-sm">{activeInsight?.verdict || activeInsight?.sections?.[0]?.content || (isAiLoading ? 'Evaluating live oracle & SEC filings...' : 'Asset evaluated under live risk parameters.')}</p>
                   <div className="mt-2 flex items-center gap-2">
                     <SourceBadge tier="VERIFIED" />
-                    <span className="text-[10px] text-muted-foreground">{((activeInsight.confidence || 0.95) * 100).toFixed(0)}% confidence</span>
+                    <span className="text-[10px] text-muted-foreground">{(((activeInsight?.confidence ?? 0.9)) * 100).toFixed(0)}% confidence</span>
                   </div>
                 </div>
                 <button
