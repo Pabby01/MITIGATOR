@@ -1,0 +1,13 @@
+target/
+programs/
+scripts/
+supabase/
+.anchor/
+test-ledger/
+.vscode/
+*.tsbuildinfo
+*.log
+*.md
+!README.md
+netlify.toml
+miti.jpeg

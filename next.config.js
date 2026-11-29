@@ -2,6 +2,15 @@
 const nextConfig = {
   compress: true,
   serverExternalPackages: ['@solana/web3.js', '@solana/spl-token', 'rpc-websockets'],
+  outputFileTracingExcludes: {
+    '*': ['./target/**', './programs/**', './scripts/**', './.git/**'],
+  },
+  eslint: {
+    dirs: ['app', 'components', 'lib', 'hooks', 'types'],
+  },
+  experimental: {
+    optimizePackageImports: ['lucide-react', 'recharts', 'framer-motion', 'three', '@react-three/drei'],
+  },
   poweredByHeader: false,
   images: {
     formats: ['image/avif', 'image/webp'],
