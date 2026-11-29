@@ -46,7 +46,9 @@ export default function DashboardPage() {
   const { connected, shortAddress } = useSolanaWallet();
   const [selectedChartSymbol, setSelectedChartSymbol] = useState<'NVDA' | 'AAPL' | 'TSLA' | 'MSFT'>('NVDA');
 
-  const quoteList = Object.values(quotes);
+  const quoteList = Array.from(
+    new Map(Object.values(quotes).map((q) => [q.symbol, q])).values()
+  );
   const activeQuote = quotes[selectedChartSymbol] || quotes['NVDA'];
 
   return (
