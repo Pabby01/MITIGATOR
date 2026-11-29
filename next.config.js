@@ -9,7 +9,7 @@ const nextConfig = {
     dirs: ['app', 'components', 'lib', 'hooks', 'types'],
   },
   experimental: {
-    optimizePackageImports: ['lucide-react', 'recharts', 'framer-motion', 'three', '@react-three/drei'],
+    optimizePackageImports: ['lucide-react', 'recharts', 'framer-motion', 'three'],
   },
   poweredByHeader: false,
   images: {
