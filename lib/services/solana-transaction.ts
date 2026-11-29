@@ -35,8 +35,8 @@ export function getSolanaRpcUrl(network: 'devnet' | 'mainnet-beta' = 'devnet'): 
  */
 export function getFallbackRpcUrl(network: 'devnet' | 'mainnet-beta' = 'devnet'): string {
   return network === 'devnet'
-    ? 'https://solana-devnet-rpc.publicnode.com'
-    : 'https://solana-rpc.publicnode.com';
+    ? 'https://api.devnet.solana.com'
+    : 'https://api.mainnet-beta.solana.com';
 }
 
 import {

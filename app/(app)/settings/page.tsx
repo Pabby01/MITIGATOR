@@ -7,6 +7,7 @@ import { GlassPanel } from '@/components/shared/GlassPanel';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { PageTipSection } from '@/components/shared/PageTipSection';
 import { useSolanaWallet, SOLANA_CONFIG } from '@/lib/services/solana-wallet';
+import { getSolanaRpcUrl } from '@/lib/services/solana-transaction';
 import { getUserProfile, saveUserProfile, UserProfile } from '@/lib/services/user-profile';
 import {
   buildUpsertRiskPolicyTx,
@@ -63,7 +64,7 @@ export default function SettingsPage() {
         });
       });
     if (connected && address) {
-      const conn = new Connection(SOLANA_CONFIG.devnet.rpcUrl, 'confirmed');
+      const conn = new Connection(getSolanaRpcUrl('devnet'), 'confirmed');
       fetchUserRiskPolicy(conn, new PublicKey(address))
         .then((pol) => {
           setOnChainPolicy(pol);

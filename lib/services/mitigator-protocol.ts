@@ -56,10 +56,16 @@ const ERROR_CODE_MAP: Record<number, string> = {
 
 export function parseMitigatorProgramError(err: unknown, logs?: string[] | null): string {
   const combined = `${String((err as Error)?.message || err || '')} ${(logs || []).join(' ')}`;
+  if (/Attempt to debit an account but found no record of a prior credit/i.test(combined)) {
+    return 'Wallet has insufficient Devnet SOL for network & account creation fees. Request Devnet SOL from a faucet first.';
+  }
   const hexMatch = combined.match(/custom program error:\s*0x([0-9a-fA-F]+)/i);
   if (hexMatch) {
     const code = parseInt(hexMatch[1], 16);
     if (ERROR_CODE_MAP[code]) return ERROR_CODE_MAP[code];
+    if (code === 1) {
+      return 'Insufficient Devnet token balance (SPL Token #1 / InsufficientFunds). Ensure your wallet has enough dUSDC (or dSTOCKx for sells) and Devnet SOL.';
+    }
     return `Program custom error #${code}`;
   }
   return (err as Error)?.message || 'On-chain transaction failed';
@@ -263,16 +269,15 @@ export async function fetchUserDevnetBalances(
   return { usdcBalance, stockBalances };
 }
 
-export async function buildFaucetMintUsdcTx(
-  connection: Connection,
+export function createFaucetMintUsdcInstruction(
   userPubkey: PublicKey,
   amountUsdc: number = 1000
-): Promise<Transaction> {
+): TransactionInstruction {
   const clamped = Math.min(10_000, Math.max(1, Math.round(amountUsdc)));
   const amountMicro = BigInt(clamped) * BigInt(1_000_000);
   const userUsdcAta = getAssociatedTokenAddressSync(DEVNET_DUSDC_MINT, userPubkey);
 
-  const ix = new TransactionInstruction({
+  return new TransactionInstruction({
     programId: MITIGATOR_PROGRAM_ID,
     keys: [
       { pubkey: userPubkey, isSigner: true, isWritable: true },
@@ -285,7 +290,14 @@ export async function buildFaucetMintUsdcTx(
     ],
     data: concatBytes(DISC_FAUCET_MINT_USDC, encodeU64(amountMicro)),
   });
+}
 
+export async function buildFaucetMintUsdcTx(
+  connection: Connection,
+  userPubkey: PublicKey,
+  amountUsdc: number = 1000
+): Promise<Transaction> {
+  const ix = createFaucetMintUsdcInstruction(userPubkey, amountUsdc);
   const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash('confirmed');
   const tx = new Transaction({ feePayer: userPubkey, recentBlockhash: blockhash }).add(ix);
   tx.lastValidBlockHeight = lastValidBlockHeight;
@@ -357,7 +369,38 @@ export async function buildGuardedSwapTx(
   const userStockAta = getAssociatedTokenAddressSync(stockMintPk, params.userPubkey);
 
   const tx = new Transaction();
-  const existingPolicy = await connection.getAccountInfo(policyPda, 'confirmed');
+  const [existingPolicy, usdcBalResp, stockBalResp] = await Promise.all([
+    connection.getAccountInfo(policyPda, 'confirmed'),
+    params.side === 'buy'
+      ? connection.getTokenAccountBalance(userUsdcAta, 'confirmed').catch(() => null)
+      : Promise.resolve(null),
+    params.side === 'sell'
+      ? connection.getTokenAccountBalance(userStockAta, 'confirmed').catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  if (params.side === 'buy') {
+    const currentUsdcUi = Number(usdcBalResp?.value?.uiAmount ?? 0);
+    if (currentUsdcUi < params.amountInUi) {
+      const shortfall = params.amountInUi - currentUsdcUi;
+      if (shortfall > 10_000) {
+        throw new Error(
+          `Insufficient Devnet dUSDC balance (${currentUsdcUi.toFixed(2)} available, ${params.amountInUi.toFixed(2)} needed). Max auto-faucet top-up is 10,000 dUSDC per transaction.`
+        );
+      }
+      // Auto-mint needed Devnet dUSDC in the same atomic transaction so first-time wallets succeed in 1 click
+      const topUpAmount = Math.min(10_000, Math.max(1000, Math.ceil(shortfall + 50)));
+      tx.add(createFaucetMintUsdcInstruction(params.userPubkey, topUpAmount));
+    }
+  } else {
+    const currentStockUi = Number(stockBalResp?.value?.uiAmount ?? 0);
+    if (currentStockUi < params.amountInUi) {
+      throw new Error(
+        `Insufficient Devnet ${asset.displaySymbol} balance (${currentStockUi.toFixed(4)} available, ${params.amountInUi.toFixed(4)} required). Buy ${asset.displaySymbol} on Devnet first.`
+      );
+    }
+  }
+
   if (!existingPolicy && params.autoInitPolicy) {
     tx.add(
       createUpsertPolicyInstruction(params.userPubkey, {

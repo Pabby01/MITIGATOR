@@ -75,7 +75,10 @@ export async function fetchLiveSolBalance(pubkey: string, network: SolanaNetwork
   const customRpc = network === 'devnet' ? process.env.NEXT_PUBLIC_SOLANA_RPC_URL : process.env.NEXT_PUBLIC_SOLANA_MAINNET_RPC;
   const secondaryPublicRpc = network === 'devnet' ? 'https://solana-devnet-rpc.publicnode.com' : 'https://api.mainnet-beta.solana.com';
 
-  const rpcEndpoints = [proxyRpc, customRpc, directPublicRpc, secondaryPublicRpc].filter(Boolean) as string[];
+  const rpcEndpoints = (typeof window !== 'undefined'
+    ? [proxyRpc, directPublicRpc]
+    : [proxyRpc, customRpc, directPublicRpc, secondaryPublicRpc]
+  ).filter(Boolean) as string[];
   const uniqueEndpoints = Array.from(new Set(rpcEndpoints));
 
   for (const rpcUrl of uniqueEndpoints) {
@@ -112,7 +115,10 @@ export async function fetchLiveUsdcBalance(pubkey: string, network: SolanaNetwor
   const directPublicRpc = network === 'devnet' ? 'https://api.devnet.solana.com' : 'https://solana-rpc.publicnode.com';
   const customRpc = network === 'devnet' ? process.env.NEXT_PUBLIC_SOLANA_RPC_URL : process.env.NEXT_PUBLIC_SOLANA_MAINNET_RPC;
 
-  const rpcEndpoints = [proxyRpc, customRpc, config.rpcUrl, directPublicRpc, config.fallbackRpcUrl].filter(Boolean) as string[];
+  const rpcEndpoints = (typeof window !== 'undefined'
+    ? [proxyRpc, directPublicRpc]
+    : [proxyRpc, customRpc, config.rpcUrl, directPublicRpc, config.fallbackRpcUrl]
+  ).filter(Boolean) as string[];
   const uniqueEndpoints = Array.from(new Set(rpcEndpoints));
   const USDC_MINT = config.usdcMint;
 

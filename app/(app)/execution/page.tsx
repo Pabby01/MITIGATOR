@@ -23,7 +23,7 @@ import { PageTipSection } from '@/components/shared/PageTipSection';
 import { getAllAssets } from '@/lib/services/market-universe';
 import { useSolanaWallet, SOLANA_CONFIG } from '@/lib/services/solana-wallet';
 import { useDashboardLiveData } from '@/lib/hooks/useDashboardLiveData';
-import { executeRealSolanaTrade } from '@/lib/services/solana-transaction';
+import { executeRealSolanaTrade, getSolanaRpcUrl } from '@/lib/services/solana-transaction';
 import {
   MITIGATOR_PROGRAM_ID,
   DEVNET_MANIFEST,
@@ -82,7 +82,7 @@ function ExecutionRouterContent() {
       setOnChainPolicy(null);
       return;
     }
-    const conn = new Connection(SOLANA_CONFIG.devnet.rpcUrl, 'confirmed');
+    const conn = new Connection(getSolanaRpcUrl('devnet'), 'confirmed');
     const pk = new PublicKey(address);
     fetchUserRiskPolicy(conn, pk).then(setOnChainPolicy).catch(() => {});
     fetchUserDevnetBalances(conn, pk)

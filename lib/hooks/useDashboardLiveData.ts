@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Connection, PublicKey } from '@solana/web3.js';
 import { getLiveSECFilings, SECFiling } from '@/lib/services/sec-edgar-service';
 import { useSolanaWallet, SOLANA_CONFIG } from '@/lib/services/solana-wallet';
+import { getSolanaRpcUrl } from '@/lib/services/solana-transaction';
 import {
   DEVNET_MANIFEST,
   fetchUserDevnetBalances,
@@ -107,7 +108,7 @@ export function useDashboardLiveData() {
       return;
     }
     try {
-      const conn = new Connection(SOLANA_CONFIG.devnet.rpcUrl, 'confirmed');
+      const conn = new Connection(getSolanaRpcUrl('devnet'), 'confirmed');
       const bal = await fetchUserDevnetBalances(conn, new PublicKey(address));
       setDevnetBalances(bal);
     } catch {
