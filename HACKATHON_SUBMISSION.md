@@ -521,8 +521,8 @@ Engineered to load instantaneously even on constrained mobile networks (3G/4G in
 ```
 
 1. **AVIF Next-Generation Compression**: Compressed raw marketing assets by **82%**, replacing 1.5MB of heavy JPEGs with ultra-lightweight AVIF files.
-2. **Progressive Blur-Up Image Loading ([ProgressiveImage.tsx](file:///Users/admin/Downloads/MITIGATOR/project/components/shared/ProgressiveImage.tsx))**: Implements a smooth blur-up transition using tiny 1.3 KB blurred placeholders, eliminating layout shifts (CLS = 0).
-3. **Viewport-Driven Lazy Loading ([LazyLoader.tsx](file:///Users/admin/Downloads/MITIGATOR/project/components/shared/LazyLoader.tsx))**: Heavy components (`MarketUniverse` 3D Canvas, `TradingViewChart`, and execution routers) are deferred using `IntersectionObserver` with a 200px pre-fetch margin, ensuring the initial hero section paints immediately.
+2. **Progressive Blur-Up Image Loading ([ProgressiveImage.tsx](components/shared/ProgressiveImage.tsx))**: Implements a smooth blur-up transition using tiny 1.3 KB blurred placeholders, eliminating layout shifts (CLS = 0).
+3. **Viewport-Driven Lazy Loading ([LazyLoader.tsx](components/shared/LazyLoader.tsx))**: Heavy components (`MarketUniverse` 3D Canvas, `TradingViewChart`, and execution routers) are deferred using `IntersectionObserver` with a 200px pre-fetch margin, ensuring the initial hero section paints immediately.
 4. **Pre-Warmed In-Memory Data**: `/api/prices` returns pre-populated baseline quotes instantaneously so dashboard pages mount without spinning loaders.
 5. **Next.js Caching Headers**: Enforced 1-year immutable caching (`Cache-Control: public, max-age=31536000, immutable`) for static brand and image assets.
 
